@@ -51,7 +51,7 @@ Two modes, chosen on the phone with the "Straal met positie" setting:
    - The room's measurements live at the top of `public/lee-math.js` (`ROOM`). Change them there only.
 
 ## Message protocol (JSON over one WebSocket)
-- Phone → server: `hello{role:"phone", id?}`, `p{x,y,h}`, `o{yaw,pitch,h}`, `cal`, `tap`, `again`, `idle`, `ping`. `h:1` = finger on the screen (hold). The server only forwards known types (whole object, so extra fields pass).
+- Phone → server: `hello{role:"phone", id?}`, `p{x,y,h}`, `o{yaw,pitch,h}`, `cal`, `tap`, `again`, `idle`, `ping`. `h:1` = finger on the screen (hold), `s` = sequence number: the server answers `k{s}` and the phone keeps at most 4 unacknowledged positions in flight (skips the rest), so slow links never build a queue (= growing lag). The server also drops positions for a display whose send buffer is over 16 kB. `test/slow-line.py` checks this through a throttling proxy (`test/slowproxy.js`). The server only forwards known types (whole object, so extra fields pass).
 - Server → phone: `welcome{id,color,hue,max}`, `full`, `pong`, plus anything the display sends with a `to` field: `st` (state, only on change), `say{who:"verteller"|"lee",text}`, `hint{v}`, `end{color,pane,lines}`.
 - Display → server: `fx{name,on}` (lamp/wind/bel) is forwarded (name + on only) to clients with role `fx`.
 - `cal` starts the story the first time; later it only recalibrates. A phone that sends `o`/`p` but is unknown to the game (display reloaded) is auto-started.

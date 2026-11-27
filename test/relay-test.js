@@ -97,6 +97,12 @@ function client(url) {
   display.sendJ({ t: "say", to: wa.id, who: "lee", text: "Wie ben jij?" });
   assert.strictEqual((await a.next((m) => m.t === "say")).who, "lee", "say komt aan");
 
+  // ontvangstbevestiging: gsm krijgt k met hetzelfde volgnummer, de projectie krijgt geen volgnummer
+  a.sendJ({ t: "o", yaw: 5, pitch: 1, s: 42 });
+  assert.strictEqual((await a.next((m) => m.t === "k")).s, 42, "gsm krijgt bevestiging (k)");
+  const o42 = await display.next((m) => m.t === "o" && m.yaw === 5);
+  assert.strictEqual(o42.s, undefined, "volgnummer niet naar de projectie");
+
   // vasthouden (h) reist mee in p/o, en 'again' wordt doorgestuurd
   a.sendJ({ t: "o", yaw: 1, pitch: 2, h: 1 });
   assert.strictEqual((await display.next((m) => m.t === "o" && m.h === 1)).id, wa.id, "h reist mee");

@@ -329,7 +329,7 @@ function showEnd(m){
 const fcv = $("flameCv"), fctx = fcv.getContext("2d");
 let bendV = 0, lastAng = null;
 function sizeFlame(){
-  const r = fcv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
+  const r = fcv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 1.5); // vlam hoeft niet scherper: spaart de gsm
   fcv.width = Math.max(1, r.width * d); fcv.height = Math.max(1, r.height * d);
 }
 addEventListener("resize", sizeFlame);
@@ -369,8 +369,10 @@ function drawFlame(g, w, h, t, o){
   g.fillStyle = "rgba(110,150,255,.22)"; g.beginPath(); g.ellipse(cx, base - s*0.07, fw*0.12, s*0.045, 0, 0, Math.PI*2); g.fill();
 }
 function hexA(hex, a){ const n = parseInt(hex.slice(1), 16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
-let lastHintBuzz = 0;
+let lastHintBuzz = 0, lastFlameT = 0;
 function renderFlame(t){
+  if (t - lastFlameT < 30){ requestAnimationFrame(renderFlame); return; }
+  lastFlameT = t;
   if ($("play").classList.contains("on")){
     if (fcv.width < 2) sizeFlame();
     // buigen: tegen de beweging in (laag "buig", vanaf de slaapzaal)
@@ -402,9 +404,9 @@ const area = $("flameArea");
 area.addEventListener("pointerdown", (e) => {
   holding = true; area.classList.add("hold");
   try { area.setPointerCapture(e.pointerId); } catch {}
-  send({ t:"tap" }); sendPos(); buzz(15);
+  send({ t:"tap" }); sendPos(true); buzz(15);
 });
-function release(){ if (!holding) return; holding = false; area.classList.remove("hold"); sendPos(); }
+function release(){ if (!holding) return; holding = false; area.classList.remove("hold"); sendPos(true); }
 area.addEventListener("pointerup", release);
 area.addEventListener("pointercancel", release);
 area.addEventListener("lostpointercapture", release);
@@ -417,7 +419,7 @@ function send(m){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 function connect(){
   const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
   ws = new WebSocket(url);
-  ws.onopen = () => { retry = 0; connected = true; send({ t:"hello", role:"phone", id: myId }); setConn(); };
+  ws.onopen = () => { retry = 0; connected = true; seq = 0; acked = 0; ackT = performance.now(); send({ t:"hello", role:"phone", id: myId }); setConn(); };
   ws.onclose = () => { connected = false; setConn(); setTimeout(connect, Math.min(4000, 300 * 2 ** retry++)); };
   ws.onerror = () => {};
   ws.onmessage = (ev) => {
@@ -433,6 +435,7 @@ function connect(){
     }
     if (m.t === "full"){ $("fullText").textContent = `Er branden al ${m.max} kaarsen in Lee's herinnering. Probeer het zo meteen opnieuw.`; show("full"); }
     if (m.t === "pong") rtt = Math.round(performance.now() - m.c);
+    if (m.t === "k"){ if (m.s > acked){ acked = m.s; ackT = performance.now(); } }
     if (m.t === "st") onSt(m);
     if (m.t === "say") onSay(m);
     if (m.t === "hint") game.hint = m.v;
@@ -442,11 +445,20 @@ function connect(){
 function setConn(){ $("conn").textContent = connected ? (myId ? myId : "verbonden") : "verbinding weg…"; }
 
 // ~30 posities per seconde versturen (met h = vinger op het scherm)
-function sendPos(){
-  if (!connected) return;
-  const h = holding ? 1 : 0;
-  if (S.ray && !usingTouch) send({ t:"o", yaw: +ang.yaw.toFixed(2), pitch: +ang.pitch.toFixed(2), h });
-  else send({ t:"p", x: +pos.x.toFixed(4), y: +pos.y.toFixed(4), h });
+// Trage verbinding? Dan geen wachtrij opbouwen: de server bevestigt elke positie (k), en zolang er al
+// MAX_INFLIGHT onbevestigd onderweg zijn, slaan we posities over. Enkel de nieuwste positie telt.
+const MAX_INFLIGHT = 4;
+let seq = 0, acked = 0, ackT = 0, skipCount = 0, skipHz = 0;
+function sendPos(force){
+  if (!connected || !ws) return;
+  const now = performance.now();
+  // geen bevestiging binnen 2 s (bv. oude server zonder k)? dan niet blijven wachten
+  if (seq - acked >= MAX_INFLIGHT && now - ackT < 2000 && !force){ skipCount++; return; }
+  if (ws.bufferedAmount > 2048 && !force){ skipCount++; return; }
+  const h = holding ? 1 : 0, s = ++seq;
+  if (seq - acked > MAX_INFLIGHT) ackT = now; // wachten verlopen: opnieuw beginnen tellen
+  if (S.ray && !usingTouch) send({ t:"o", yaw: +ang.yaw.toFixed(1), pitch: +ang.pitch.toFixed(1), h, s });
+  else send({ t:"p", x: +pos.x.toFixed(3), y: +pos.y.toFixed(3), h, s });
   sentCount++;
 }
 setInterval(() => {
@@ -455,7 +467,7 @@ setInterval(() => {
   sendPos();
 }, 33);
 setInterval(() => send({ t:"ping", c: performance.now() }), 2000);
-setInterval(() => { evHz = evCount; evCount = 0; sentHz = sentCount; sentCount = 0; }, 1000);
+setInterval(() => { evHz = evCount; evCount = 0; sentHz = sentCount; sentCount = 0; skipHz = skipCount; skipCount = 0; }, 1000);
 
 // ---------- debugweergave ----------
 function fmt(n, d=1){ return n == null ? "–" : (n >= 0 ? " " : "") + n.toFixed(d); }
@@ -471,7 +483,7 @@ function renderDebug(){
         : `x ${fmt(pos.x, 3)}  y ${fmt(pos.y, 3)}\n`) +
       `vlam  ${game.lit ? "brandt" : "UIT"}  lagen ${game.layers.join("+") || "–"}  trillen ${game.hint}\n` +
       `trackingkleur ${myHue == null ? "–" : myHue + "°"}\n` +
-      `sensor ${evHz} Hz   verzonden ${sentHz} Hz\n` +
+      `sensor ${evHz} Hz   verzonden ${sentHz} Hz   overgeslagen ${skipHz}/s (trage verbinding)\n` +
       `ping naar server ${rtt == null ? "–" : rtt + " ms"}\n` +
       `scherm ${screenAngle()}°   wake lock ${wakeLock && !wakeLock.released ? "aan" : "uit"}`;
   }

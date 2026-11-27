@@ -40,7 +40,7 @@ npm start
 ```
 
 1. **Projectie**: open `http://localhost:3000/display` op de laptop aan de projector. Druk **F** (volledig scherm) en **A** (geluid aan; browsers laten pas geluid toe na een toets of klik).
-2. **Gsm**: heeft **https** nodig voor de bewegingssensoren. Het makkelijkst is een [vaste server op je VPS](#vaste-server-op-je-vps-aanrader). Lokaal testen: start een tunnel (zie [HTTPS voor je gsm](#https-voor-je-gsm-en-meteen-testen-via-4g)). Open de projectie **lokaal** met de tunnel-url erachter, dan toont de QR-code de tunnel en reist de projectie zelf niet via Cloudflare (veel minder vertraging):
+2. **Gsm**: heeft **https** nodig voor de bewegingssensoren. Het makkelijkst is een [server bij Render](#online-zetten-met-render-aanrader). Lokaal testen: start een tunnel (zie [HTTPS voor je gsm](#https-voor-je-gsm-en-meteen-testen-via-4g)). Open de projectie **lokaal** met de tunnel-url erachter, dan toont de QR-code de tunnel en reist de projectie zelf niet via Cloudflare (veel minder vertraging):
    `http://localhost:3000/display?join=https://iets-willekeurigs.trycloudflare.com`
 3. **Fysieke effecten** (optioneel): `npm run fx` in een derde terminal (zie [Lamp, waaier en bel](#lamp-waaier-en-bel-fx-brug)).
 
@@ -59,7 +59,8 @@ Instellingen via omgevingsvariabelen: `PORT=3000` en `MAX_PLAYERS=6`.
 | `public/lee-math.js` | Kamerinstellingen (`ROOM`, in meter) + straalwiskunde, gedeeld door projectie, tracker en tests |
 | `public/tracker.html`, `tracker-yolo/` | Trackers die de positie van elke bezoeker in de kamer bepalen (zie [Tracking](#tracking-waar-staat-iedereen)) |
 | `tools/fx-bridge.js` | Zet de effecten (lamp, wind, bel) om in echte acties via een url per effect |
-| `Dockerfile`, `deploy/` | Om de server op je VPS te draaien (Docker Compose + Caddy) |
+| `render.yaml` | Om de server online te zetten bij Render |
+| `Dockerfile`, `deploy/` | Alternatief: de server op een eigen VPS (Docker Compose + Caddy) |
 | `test/` | Automatische tests (zie [Testen](#testen)) |
 
 ## Bediening
@@ -141,6 +142,8 @@ npm run e2e     # end-to-end in een echte Chrome (zie hieronder)
 **`test/game-test.js`** speelt het hele verhaal na met virtuele spelers: elke kamer, aim-assist, vasthouden en trekken, de grendel zoeken, stilhouden, kaars doven en opnieuw aansteken (godslamp, kaars, andere speler), Lee vergeet, individueel spelen, twee spelers die versnellen, het glasraam dat volloopt, Lee die in slaap valt, voortgang bewaren en terugzetten.
 
 **`test/e2e.py`** start de server en opent in een headless Chrome de projectie en twee echte gsm-pagina's (op gsm-formaat, in touchpad-modus), plus een nep-gsm in straal-modus en een fx-brug. Het speelt het volledige verhaal en controleert 43 dingen, onder meer: alle kamers en teksten op de gsm, de vlam die trilt bij de grendel, kaars doven en opnieuw aansteken, een laatkomer, de bel/wind/lamp bij de fx-brug, het eindscherm en het glasraam, de projectie herladen midden in het spel, de gsm herladen, _Nog eens_, Lee die in slaap valt, en dat er geen JavaScript-fouten zijn. Screenshots komen in `test/screens/`.
+
+**`test/slow-line.py`** zet een proxy tussen gsm en server die maar 800 B/s doorlaat met 150 ms vertraging, laat de gsm 30 s bewegen en meet hoe ver de lamp achterloopt. Moet onder 1 s blijven (vroeger liep dat op tot 6 s en meer). Draaien met `python3 test/slow-line.py`.
 
 Eenmalig installeren: `pip install playwright && python -m playwright install chromium`. Een eigen Chrome gebruiken: `CHROME=/pad/naar/chrome npm run e2e`.
 
@@ -320,7 +323,52 @@ Noteer telkens camerahoogte en -positie, resolutie, model en of de projector aan
 5. **FPS**: lees fps en YOLO-ms af in het venster, met 1, 3 en 6 mensen in beeld, op `yolo11n-pose.pt` en `yolo11s-pose.pt`, en met `--imgsz 480`. Doel: ≥ 20 fps. (Op een M4 Pro: ~7 ms per beeld voor YOLO op `mps`.)
 6. **Voeten uit beeld**: ga vlak voor de camera of aan de rand staan. Valt het voetpunt terug op `box`? Klopt de positie dan nog ongeveer?
 
-## Vaste server op je VPS (aanrader)
+## Online zetten met Render (aanrader)
+
+Geen tunnels: de server draait bij Render, met een vaste https-url (`https://lee-xxxx.onrender.com`, of je eigen `lee.palleys.be`). Gsm's verbinden via wifi of 4G, de projectielaptop opent gewoon `/display`, en de QR-code klopt vanzelf. Render draait `server.js` als één doorlopend proces, dus gsm's en projectie zitten altijd op dezelfde server (op Vercel is dat niet zo).
+
+**1. De map op GitHub zetten (eenmalig)**
+
+Zorg eerst dat `server.js` en `package.json` de nieuwe versies zijn: Render zet online wat in de repo staat. `.gitignore` houdt `node_modules`, de Python-omgeving van de tracker, het YOLO-model en de back-up buiten git.
+
+```bash
+cd ~/Files/LEEuwstraat/lee-techtest-yolo
+git init
+git add .
+git commit -m "Lee: verhaalprototype"
+```
+
+Maak op github.com een nieuwe (privé) repo `lee` en volg de stappen onder _push an existing repository_ (`git remote add origin …` en `git push -u origin main`). GitHub Desktop werkt ook: _Add existing repository_ → _Publish repository_.
+
+**2. Render koppelen (eenmalig)**
+
+1. Maak een account op [render.com](https://render.com) en log in met GitHub.
+2. _New_ → _Blueprint_ → kies de repo `lee`. Render leest `render.yaml` en maakt de web service `lee` aan (Node 22, regio Frankfurt, `npm ci --omit=dev`, `node server.js`, gezondheidscheck op `/health`).
+3. Na een paar minuten staat er een url zoals `https://lee-xxxx.onrender.com`. Controleer `…/health`.
+
+**3. Eigen subdomein (optioneel)**
+
+In Render: service `lee` → _Settings_ → _Custom Domains_ → voeg `lee.palleys.be` toe. Maak bij Combell een **CNAME**-record `lee` naar `lee-xxxx.onrender.com` (de exacte waarde toont Render). Render regelt zelf het https-certificaat.
+
+**Updaten**: `git commit` + `git push`. Render bouwt en zet de nieuwe versie automatisch online.
+
+**Gebruiken**
+
+- Projectie: `https://<jouw-url>/display` (toets **F** en **A**). Gsm's scannen de QR-code.
+- YOLO-tracker: `python tracker.py --server wss://<jouw-url>`. Browsertracker: `https://<jouw-url>/tracker`.
+- fx-brug: `LEE_SERVER=wss://<jouw-url> npm run fx` op de laptop in de zaal (die kan de stekkers op het lokale netwerk bereiken).
+- De live versie testen vanaf je Mac: `LEE_URL=https://<jouw-url> npm run e2e` (dit kleurt een stukje glasraam in: druk daarna **G** op de projectie).
+
+**Gratis plan: om te weten**
+
+- De server valt in slaap na 15 minuten zonder verkeer, en wakker worden duurt ongeveer een minuut (de eerste bezoeker ziet dan een laadpagina). Zolang de projectie openstaat, blijft hij wakker: de projectie stuurt elke minuut een seintje.
+- Per maand krijg je 750 gratis uren, genoeg voor één service die altijd draait.
+- Voor de expo zelf: zet `plan: starter` in `render.yaml` (betalend, valt nooit in slaap), of open de projectie een kwartier vooraf.
+- Het glasraam en de voortgang worden bewaard in de browser van de projectielaptop, niet op de server. Gebruik dus steeds dezelfde laptop en browser.
+- Alles gaat via het internet: de projectielaptop heeft een verbinding nodig. Zonder internet kan je altijd terugvallen op `npm start` op de laptop.
+- **Vertraging?** Kijk in de HUD hoeveel Hz er per gsm binnenkomt (ideaal ±30). Bij een slechte verbinding komen er minder posities door. De gsm stuurt dan bewust minder (enkel de nieuwste positie telt), zodat de lamp niet seconden achter gaat lopen.
+
+## Vaste server op je VPS (alternatief)
 
 Geen tunnels meer: de server draait op je VPS achter Caddy, met een vaste https-url (bv. `https://lee.palleys.be`). Gsm's verbinden via wifi of 4G, de projectielaptop opent gewoon `https://lee.palleys.be/display`, en de QR-code klopt vanzelf.
 
@@ -373,7 +421,7 @@ Je krijgt een url zoals `https://iets-willekeurigs.trycloudflare.com`.
 
 1. Open op de laptop `http://localhost:3000/display?join=https://iets-willekeurigs.trycloudflare.com`. De QR-code toont dan de tunnel-url, maar de projectie zelf praat rechtstreeks met de server. Open je de projectie via de tunnel-url, dan maakt elke beweging de reis gsm → Cloudflare → laptop → Cloudflare → projectie, en dat voel je als vertraging.
 2. Scan de QR-code met je gsm.
-3. Nog vertraging? Kijk naar _ping_ in _Test & instellingen_ op de gsm (de tijd heen en terug naar de server) en naar `fps` bovenaan de HUD van de projectie (minstens 50). Een quick tunnel loopt soms via een verre server: herstart hem dan, of zet gsm en laptop op hetzelfde wifi-netwerk met een eigen certificaat of vaste host.
+3. Nog vertraging? Op de projectie toont de HUD per gsm hoeveel posities per seconde (Hz) aankomen: rond 30 is perfect, rond 10 betekent een trage verbinding (de lamp blijft dan wel bij, maar minder vloeiend). Op de gsm toont _Test & instellingen_ hoeveel posities per seconde hij overslaat. Kijk ook naar _ping_ in _Test & instellingen_ op de gsm (de tijd heen en terug naar de server) en naar `fps` bovenaan de HUD van de projectie (minstens 50). Een quick tunnel loopt soms via een verre server: herstart hem dan, of zet gsm en laptop op hetzelfde wifi-netwerk met een eigen certificaat of vaste host.
 4. `/health` toont hoeveel gsm's (`players`) en projecties (`displays`) verbonden zijn. Staat `displays` op 0, dan hangt de projectie aan een ander adres of een oude server.
 
 Alternatief: deploy de map naar een host die websockets ondersteunt (bv. Render of Railway) als Node-app met `npm start`. Dan heb je een vaste url en hoeft je laptop niet als server te dienen.
@@ -388,7 +436,8 @@ Alternatief: deploy de map naar een host die websockets ondersteunt (bv. Render 
 
 | Van → naar | Bericht | Wat |
 |---|---|---|
-| gsm → projectie | `o {yaw, pitch, h}` / `p {x, y, h}` | richting; `h: 1` = vinger op het scherm (vasthouden) |
+| gsm → projectie | `o {yaw, pitch, h, s}` / `p {x, y, h, s}` | richting; `h: 1` = vinger op het scherm (vasthouden); `s` = volgnummer |
+| server → gsm | `k {s}` | ontvangstbevestiging. De gsm heeft nooit meer dan 4 onbevestigde posities onderweg en slaat de rest over, zodat er op een trage verbinding geen wachtrij (= groeiende vertraging) ontstaat |
 | gsm → projectie | `tap`, `cal`, `again`, `idle` | tikken, kalibreren (= beginnen), opnieuw spelen, scherm verborgen |
 | projectie → gsm | `st {room, roomName, task, lit, layers, done, …}` | toestand, enkel als er iets veranderd is |
 | projectie → gsm | `say {who, text}` | verteltekst (`verteller`) of Lee (`lee`) |

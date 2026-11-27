@@ -79,9 +79,14 @@ let nextId = 1;
 function send(ws, msg) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
-function toDisplays(msg) {
+// droppable = positie: mag overgeslagen worden als de projectie achterloopt (enkel de nieuwste telt)
+function toDisplays(msg, droppable) {
   const s = JSON.stringify(msg);
-  for (const d of displays) if (d.readyState === 1) d.send(s);
+  for (const d of displays) {
+    if (d.readyState !== 1) continue;
+    if (droppable && d.bufferedAmount > 16 * 1024) continue;
+    d.send(s);
+  }
 }
 function toTrackers(msg) {
   const s = JSON.stringify(msg);
@@ -181,7 +186,13 @@ wss.on("connection", (ws) => {
       // enkel gekende berichttypes doorsturen
       // p = x/y (oude modus), o = hoeken (straal-modus), again = opnieuw spelen
       // (p en o mogen een veld h hebben: 1 = vinger op het scherm, "vasthouden")
-      if (msg.t === "p" || msg.t === "o" || msg.t === "tap" || msg.t === "cal" || msg.t === "idle" || msg.t === "again") {
+      if (msg.t === "p" || msg.t === "o") {
+        // ontvangstbevestiging: de gsm stuurt nooit meer dan een paar onbevestigde posities,
+        // zodat er op een trage verbinding geen wachtrij (= groeiende vertraging) ontstaat
+        if (Number.isFinite(msg.s)) send(ws, { t: "k", s: msg.s });
+        const { s: _seq, ...rest } = msg;
+        toDisplays({ ...rest, id: ws.playerId }, true);
+      } else if (msg.t === "tap" || msg.t === "cal" || msg.t === "idle" || msg.t === "again") {
         toDisplays({ ...msg, id: ws.playerId });
       }
       return;
