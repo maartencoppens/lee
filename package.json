@@ -1,0 +1,19 @@
+{
+  "name": "lee-techtest",
+  "version": "0.1.0",
+  "description": "Lee: interactieve installatie waarin je gsm een kaars wordt in de herinneringen van campus Leeuwstraat",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/relay-test.js && node test/ray-test.js && node test/game-test.js && node test/fx-bridge-test.js",
+    "e2e": "python3 test/e2e.py",
+    "fx": "node tools/fx-bridge.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}

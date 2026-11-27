@@ -1,0 +1,6 @@
+# Voeg dit blok toe aan je Caddyfile. Caddy haalt zelf een https-certificaat
+# en geeft websockets automatisch door.
+lee.palleys.be {
+	encode gzip
+	reverse_proxy lee:3000
+}

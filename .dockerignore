@@ -1,0 +1,7 @@
+node_modules
+tracker-yolo
+_backup-*
+test
+tools
+*.md
+.DS_Store

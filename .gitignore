@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+_backup-*/
+test/screens/
+tools/fx-config.json
+# tracker-yolo: de Python-omgeving en het model niet mee in git
+tracker-yolo/.venv/
+tracker-yolo/__pycache__/
+tracker-yolo/.pytest_cache/
+tracker-yolo/*.pt

@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0907">
+<title>Lee – je kaars</title>
+<style>
+  :root { --bg:#0b0907; --fg:#f3e9dc; --muted:#a39282; --accent:#ffb347; --line:#2a231d; --lee:#ffd9a0; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; overscroll-behavior:none; }
+  body { display:flex; flex-direction:column; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  .screen { display:none; flex:1; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px 18px calc(24px + env(safe-area-inset-bottom)); text-align:center; gap:16px; min-height:0; }
+  .screen.on { display:flex; }
+  h1 { font-size:22px; margin:0; font-weight:600; }
+  p { margin:0; color:var(--muted); max-width:32ch; }
+  .story { font:italic 19px/1.5 Georgia,"Times New Roman",serif; color:var(--fg); max-width:26ch; }
+  .story span { display:block; opacity:0; animation:in 1s forwards; }
+  .story span:nth-child(2){ animation-delay:.9s } .story span:nth-child(3){ animation-delay:1.8s }
+  @keyframes in { to { opacity:1 } }
+  button { font:inherit; color:#1b120a; background:var(--accent); border:0; border-radius:14px;
+    padding:16px 22px; font-weight:600; min-width:220px; }
+  button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); min-width:0; padding:10px 16px; font-weight:500; font-size:14px; }
+  button:active { transform:scale(.98); }
+  .flame { width:64px; height:64px; border-radius:50%;
+    background:radial-gradient(circle at 50% 60%, #fff6d8 0 12%, var(--accent) 30%, transparent 70%);
+    filter:blur(.5px); animation:flicker 2.4s infinite; }
+  @keyframes flicker { 0%,100%{opacity:1; transform:scale(1)} 45%{opacity:.85; transform:scale(.96)} 70%{opacity:.95; transform:scale(1.03)} }
+  .warn { color:#ff9f7f; font-size:14px; }
+
+  /* spelen */
+  #play { justify-content:flex-start; gap:10px; padding-top:16px; }
+  #top { width:100%; display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--muted); }
+  #roomName { letter-spacing:.12em; text-transform:uppercase; font-size:12px; color:var(--lee); }
+  #flameArea { position:relative; width:100%; flex:1; min-height:180px; border-radius:28px; touch-action:none;
+    background:radial-gradient(ellipse at 50% 60%, rgba(255,179,71,.08), transparent 65%); }
+  #flameArea.hold { background:radial-gradient(ellipse at 50% 60%, rgba(255,179,71,.18), transparent 70%); }
+  #flameCv { position:absolute; inset:0; width:100%; height:100%; }
+  #touchHint { position:absolute; left:0; right:0; bottom:10px; font-size:12px; color:var(--muted); opacity:.6; pointer-events:none; }
+  #say { min-height:3.2em; font:italic 17px/1.45 Georgia,serif; color:var(--fg); max-width:30ch; transition:opacity .4s; }
+  #say.lee { color:var(--lee); }
+  #say .who { display:block; font:600 11px/1.2 system-ui,sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin-bottom:4px; font-style:normal; }
+  #say.lee .who { color:var(--lee); }
+  #task { font-weight:600; font-size:16px; max-width:30ch; min-height:1.4em; }
+  #task.out { color:#ffb08a; }
+  .row { display:flex; gap:10px; width:100%; justify-content:center; }
+  #pad { width:100%; height:150px; flex:none; border:1px dashed var(--line); border-radius:24px;
+    display:none; align-items:center; justify-content:center; color:var(--muted); touch-action:none; font-size:14px; }
+  details { width:100%; text-align:left; font-size:13px; color:var(--muted); }
+  summary { cursor:pointer; padding:6px 0; }
+  .dbg { font:12px/1.5 ui-monospace,Menlo,monospace; white-space:pre; color:var(--fg); }
+  label { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:6px 0; }
+  input[type=range] { flex:1; }
+  select { font:inherit; background:#17120e; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:4px; }
+  #endCv { width:120px; height:160px; }
+  #endLines { font:italic 21px/1.6 Georgia,serif; }
+  #endLines span { display:block; opacity:0; animation:in 1.2s forwards; }
+  #endLines span:nth-child(2){ animation-delay:1.4s } #endLines span:nth-child(3){ animation-delay:2.8s }
+  #endPane { opacity:0; animation:in 1s 4s forwards; }
+  /* lichtrand: de camera achter de bezoeker zoekt deze kleur */
+  body.track::after { content:""; position:fixed; inset:0; pointer-events:none; z-index:10;
+    border:var(--trackW, 22px) solid hsl(var(--hue, 0) 100% 50%); border-radius:0; }
+  body.track { padding:var(--trackW, 22px); }
+  body.track.blink::after { animation:tblink 1s steps(2) infinite; }
+  @keyframes tblink { 50% { opacity:.15; } }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+</style>
+</head>
+<body>
+
+<!-- 1. opening -->
+<section class="screen on" id="start">
+  <div class="flame"></div>
+  <div class="story">
+    <span>Vanavond gaat Leeuwstraat dicht.</span>
+    <span>Steek een kaars aan voor Lee.</span>
+    <span>Haar oudste herinneringen zijn gemaakt bij kaarslicht. Alleen in dat licht kan je ze terugzien.</span>
+  </div>
+  <button id="btnStart">Steek een kaars aan</button>
+  <p class="warn" id="secureWarn" hidden>Deze pagina draait niet via https. Bewegingssensoren werken dan niet.</p>
+</section>
+
+<!-- 2. kalibratie -->
+<section class="screen" id="calibrate">
+  <div class="flame"></div>
+  <h1>Richt je kaars op de poort</h1>
+  <p id="calText">Richt de achterkant van je gsm op het kruis in het midden van de poort en tik.</p>
+  <button id="btnCal">Hier is de poort</button>
+</section>
+
+<!-- 3. spelen -->
+<section class="screen" id="play">
+  <div id="top"><span id="roomName">&nbsp;</span><span><span class="dot" id="myColor"></span><span id="conn">verbinden…</span></span></div>
+  <div id="flameArea"><canvas id="flameCv"></canvas><div id="touchHint">tik · of houd vast</div></div>
+  <div id="say"></div>
+  <div id="task"></div>
+  <div id="pad">Sleep met je vinger om te schijnen</div>
+  <div class="row"><button class="ghost" id="btnRecal">Herricht</button></div>
+  <details id="dbgBox">
+    <summary>Test & instellingen</summary>
+    <div class="dbg" id="dbg"></div>
+    <label>Richten met
+      <select id="optMode">
+        <option value="back">achterkant (zaklamp)</option>
+        <option value="top">bovenkant (afstandsbediening)</option>
+      </select>
+    </label>
+    <label>Omzetting
+      <select id="optMap">
+        <option value="tan">laserpointer (tan)</option>
+        <option value="lin">lineair</option>
+      </select>
+    </label>
+    <label>Bereik horizontaal <span id="vYaw"></span><input type="range" id="optYaw" min="8" max="60" step="1"></label>
+    <label>Bereik verticaal <span id="vPitch"></span><input type="range" id="optPitch" min="5" max="45" step="1"></label>
+    <label>Filter min-cutoff <span id="vMin"></span><input type="range" id="optMin" min="0.05" max="5" step="0.05"></label>
+    <label>Filter beta <span id="vBeta"></span><input type="range" id="optBeta" min="0" max="10" step="0.1"></label>
+    <label>Straal met positie (camera)<input type="checkbox" id="optRay"></label>
+    <label>Lichtrand voor camera<input type="checkbox" id="optBorder"></label>
+    <label>Rand meeschuiven (drift)<input type="checkbox" id="optEdge"></label>
+    <label>Touchpad i.p.v. sensor<input type="checkbox" id="optTouch"></label>
+  </details>
+</section>
+
+<!-- 4. einde -->
+<section class="screen" id="end">
+  <canvas id="endCv" width="240" height="320"></canvas>
+  <div id="endLines"></div>
+  <p id="endPane">Jouw kleur zit nu in het glasraam van de kapel.</p>
+  <button class="ghost" id="btnAgain">Nog eens</button>
+</section>
+
+<!-- vol -->
+<section class="screen" id="full">
+  <h1>Even wachten</h1>
+  <p id="fullText">Er branden al genoeg kaarsen in Lee's herinnering. Probeer het zo meteen opnieuw.</p>
+  <button id="btnRetry">Opnieuw proberen</button>
+</section>
+
+<script>
+// ---------- instellingen ----------
+const DEFAULTS = { mode:"back", map:"tan", yaw:25, pitch:15, min:1.0, beta:1.5, edge:true, touch:false, ray:true, border:true };
+let S = { ...DEFAULTS };
+try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("lee-settings") || "{}") }; } catch {}
+function saveSettings(){ try { localStorage.setItem("lee-settings", JSON.stringify(S)); } catch {} }
+
+const $ = (id) => document.getElementById(id);
+function show(id){ document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id)); }
+if (!window.isSecureContext) $("secureWarn").hidden = false;
+
+// ---------- quaternion-wiskunde ----------
+// Zelfde conventie als three.js DeviceOrientationControls:
+// wereld met y omhoog, "camera" kijkt uit de achterkant van de gsm.
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const Q1 = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]; // -90° rond x
+function qmul(a, b){
+  const [ax,ay,az,aw] = a, [bx,by,bz,bw] = b;
+  return [ ax*bw + aw*bx + ay*bz - az*by,
+           ay*bw + aw*by + az*bx - ax*bz,
+           az*bw + aw*bz + ax*by - ay*bx,
+           aw*bw - ax*bx - ay*by - az*bz ];
+}
+function qrot(q, v){ // v' = q v q*
+  const [qx,qy,qz,qw] = q, [vx,vy,vz] = v;
+  const tx = 2*(qy*vz - qz*vy), ty = 2*(qz*vx - qx*vz), tz = 2*(qx*vy - qy*vx);
+  return [ vx + qw*tx + (qy*tz - qz*ty),
+           vy + qw*ty + (qz*tx - qx*tz),
+           vz + qw*tz + (qx*ty - qy*tx) ];
+}
+function screenAngle(){
+  if (screen.orientation && typeof screen.orientation.angle === "number") return screen.orientation.angle;
+  return typeof window.orientation === "number" ? window.orientation : 0;
+}
+function quatFromDevice(alpha, beta, gamma){
+  // Euler-volgorde YXZ met x=beta, y=alpha, z=-gamma  ->  quaternion (geen gimbal lock in de verdere berekening)
+  const x = beta*D2R/2, y = alpha*D2R/2, z = -gamma*D2R/2;
+  const c1=Math.cos(x), c2=Math.cos(y), c3=Math.cos(z), s1=Math.sin(x), s2=Math.sin(y), s3=Math.sin(z);
+  let q = [ s1*c2*c3 + c1*s2*s3, c1*s2*c3 - s1*c2*s3, c1*c2*s3 - s1*s2*c3, c1*c2*c3 + s1*s2*s3 ];
+  q = qmul(q, Q1);
+  const o = screenAngle() * D2R / 2;
+  return qmul(q, [0, 0, -Math.sin(o), Math.cos(o)]);
+}
+const POINT = { back:[0,0,-1], top:[0,1,0] };
+function wrap180(d){ return ((d + 540) % 360) - 180; }
+
+// ---------- One Euro Filter (stil = stabiel, snel = weinig vertraging) ----------
+class LowPass { constructor(){ this.y = null; } f(x, a){ this.y = this.y == null ? x : a*x + (1-a)*this.y; return this.y; } }
+class OneEuro {
+  constructor(){ this.x = new LowPass(); this.dx = new LowPass(); this.t = null; }
+  a(cut, dt){ const tau = 1/(2*Math.PI*cut); return 1/(1 + tau/dt); }
+  filter(v, tMs){
+    if (this.t == null){ this.t = tMs; return this.x.f(v, 1); }
+    const dt = Math.max((tMs - this.t)/1000, 1e-3); this.t = tMs;
+    const d = (v - this.x.y)/dt;
+    const ed = this.dx.f(d, this.a(1.0, dt));
+    const cut = S.min + S.beta*Math.abs(ed);
+    return this.x.f(v, this.a(cut, dt));
+  }
+  reset(){ this.x = new LowPass(); this.dx = new LowPass(); this.t = null; }
+}
+const fx = new OneEuro(), fy = new OneEuro();
+
+// ---------- sensorstatus ----------
+let raw = null;            // laatste alpha/beta/gamma
+let yaw = 0, pitch = 0;    // huidige wereldhoeken
+let yaw0 = null, pitch0 = 0; // kalibratie
+let pos = { x:0, y:0 };    // gefilterd, -1..1 (oude modus / touchpad)
+let ang = { yaw:0, pitch:0 }; // gefilterd, graden (straal-modus): yaw t.o.v. kalibratie, pitch t.o.v. horizon
+const ANG_SCALE = 30;      // filter werkt in eenheden van ~30°, zodat dezelfde schuifjes kloppen
+let evCount = 0, evHz = 0, sentCount = 0, sentHz = 0;
+let usingTouch = false;
+
+function onOrientation(e){
+  if (e.alpha == null || e.beta == null || e.gamma == null) return;
+  raw = { a:e.alpha, b:e.beta, g:e.gamma, abs:e.absolute };
+  evCount++;
+  if (usingTouch) return;
+
+  const q = quatFromDevice(e.alpha, e.beta, e.gamma);
+  const d = qrot(q, POINT[S.mode]);
+  yaw = Math.atan2(d[0], -d[2]) * R2D;
+  pitch = Math.asin(Math.max(-1, Math.min(1, d[1]))) * R2D;
+  if (yaw0 == null) return;
+
+  if (S.ray){
+    // straal-modus: hoeken doorsturen, de projectie combineert ze met je positie in de kamer
+    const t = performance.now();
+    ang.yaw = fx.filter(wrap180(yaw - yaw0) / ANG_SCALE, t) * ANG_SCALE;
+    ang.pitch = fy.filter(pitch / ANG_SCALE, t) * ANG_SCALE;
+    return;
+  }
+
+  let dy = wrap180(yaw - yaw0);
+  let dp = pitch - pitch0;
+  // drift: als je voorbij de rand draait, schuift het nulpunt mee
+  if (S.edge){
+    if (Math.abs(dy) > S.yaw){ yaw0 = wrap180(yaw0 + (dy - Math.sign(dy)*S.yaw)); dy = Math.sign(dy)*S.yaw; }
+    if (Math.abs(dp) > S.pitch){ pitch0 += dp - Math.sign(dp)*S.pitch; dp = Math.sign(dp)*S.pitch; }
+  }
+  let x, y;
+  if (S.map === "tan"){
+    x = Math.tan(dy*D2R) / Math.tan(S.yaw*D2R);
+    y = Math.tan(dp*D2R) / Math.tan(S.pitch*D2R);
+  } else { x = dy / S.yaw; y = dp / S.pitch; }
+  x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+  const t = performance.now();
+  pos.x = fx.filter(x, t); pos.y = fy.filter(y, t);
+}
+
+function calibrate(){
+  yaw0 = yaw; pitch0 = pitch;
+  fx.reset(); fy.reset(); pos = { x:0, y:0 };
+  ang = { yaw:0, pitch };
+  // in straal-modus rekent de projectie de offset uit met je positie op dit moment
+  send({ t:"cal", yaw:0, pitch: +pitch.toFixed(2) });
+  buzz(20);
+}
+
+
+// ---------- touchpad-fallback ----------
+const pad = $("pad");
+let lastTouch = null;
+pad.addEventListener("pointerdown", e => { lastTouch = { x:e.clientX, y:e.clientY }; pad.setPointerCapture(e.pointerId); });
+pad.addEventListener("pointermove", e => {
+  if (!lastTouch) return;
+  const r = pad.getBoundingClientRect();
+  pos.x = Math.max(-1, Math.min(1, pos.x + (e.clientX - lastTouch.x) / r.width * 2.2));
+  pos.y = Math.max(-1, Math.min(1, pos.y - (e.clientY - lastTouch.y) / r.height * 2.2));
+  lastTouch = { x:e.clientX, y:e.clientY };
+});
+pad.addEventListener("pointerup", () => lastTouch = null);
+pad.addEventListener("pointercancel", () => lastTouch = null);
+function setTouch(on){
+  usingTouch = on;
+  pad.style.display = on ? "flex" : "none";
+}
+
+// ---------- scherm wakker houden ----------
+let wakeLock = null;
+async function keepAwake(){
+  try {
+    if ("wakeLock" in navigator && document.visibilityState === "visible"){
+      wakeLock = await navigator.wakeLock.request("screen");
+    }
+  } catch (err) { console.warn("wake lock:", err); }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") keepAwake();
+  else send({ t:"idle" });
+});
+
+
+function buzz(ms){ try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
+
+// ---------- verhaaltoestand (komt van de projectie) ----------
+const game = { room:0, roomName:"", task:"", lit:true, layers:[], done:false, hint:0, leeT:-1e9 };
+const has = (l) => game.layers.includes(l);
+let endShown = false;
+
+function onSt(m){
+  Object.assign(game, { room:m.room, roomName:m.roomName, task:m.task, lit:m.lit, layers:m.layers || [], done:m.done });
+  $("roomName").textContent = m.done ? "" : m.roomName;
+  $("task").textContent = m.task;
+  $("task").classList.toggle("out", !m.lit);
+  if (m.done && !endShown) showEnd(null);
+  if (!m.done && m.started && $("end").classList.contains("on")) show("play");
+}
+let sayTimer = null;
+function onSay(m){
+  const el = $("say");
+  el.className = m.who === "lee" ? "lee" : "";
+  el.innerHTML = "";
+  if (m.who === "lee"){ const w = document.createElement("span"); w.className = "who"; w.textContent = "Lee"; el.appendChild(w); game.leeT = performance.now(); buzz([30, 60, 30]); }
+  el.appendChild(document.createTextNode(m.text));
+  el.style.opacity = 1;
+  clearTimeout(sayTimer); sayTimer = setTimeout(() => el.style.opacity = 0.55, 7000);
+}
+function showEnd(m){
+  endShown = true;
+  const lines = (m && m.lines) || ["Dit was het eerste licht in Leeuwstraat.", "Nu is het het laatste.", "Neem het mee."];
+  $("endLines").innerHTML = lines.map(l => `<span>${l.replace(/</g, "&lt;")}</span>`).join("");
+  show("end"); updateBorder(); buzz([60, 80, 60, 80, 200]);
+}
+
+// ---------- de vlam (canvas) ----------
+// Lagen die je onderweg krijgt: licht (gang), tril (toren), buig (slaapzaal), kleur + stem (kapel)
+const fcv = $("flameCv"), fctx = fcv.getContext("2d");
+let bendV = 0, lastAng = null;
+function sizeFlame(){
+  const r = fcv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
+  fcv.width = Math.max(1, r.width * d); fcv.height = Math.max(1, r.height * d);
+}
+addEventListener("resize", sizeFlame);
+function drawFlame(g, w, h, t, o){
+  g.clearRect(0, 0, w, h);
+  const s = Math.min(w * 0.5, h * 0.42), cx = w / 2, base = h * 0.62;
+  // kaars
+  const cw = s * 0.32, ch = Math.max(s * 0.2, Math.min(s * 0.75, h * 0.9 - base - h * 0.06)); // ruimte laten voor de hint onderaan
+  const cg = g.createLinearGradient(cx - cw/2, 0, cx + cw/2, 0);
+  cg.addColorStop(0, "#c9bba0"); cg.addColorStop(0.5, "#f4ead6"); cg.addColorStop(1, "#b9a98d");
+  g.fillStyle = cg; g.fillRect(cx - cw/2, base, cw, ch);
+  g.strokeStyle = "#2a1d12"; g.lineWidth = Math.max(2, s*0.02); g.beginPath(); g.moveTo(cx, base); g.lineTo(cx, base - s*0.06); g.stroke();
+  if (!o.lit){
+    g.fillStyle = "rgba(255,120,60,.8)"; g.beginPath(); g.arc(cx, base - s*0.06, s*0.025, 0, Math.PI*2); g.fill();
+    g.strokeStyle = "rgba(190,180,170,.45)"; g.lineWidth = s*0.025; g.beginPath();
+    for (let k = 0; k < 24; k++){ const y = base - s*0.08 - k*s*0.035, x = cx + Math.sin(t/300 + k*0.5) * s*0.06 * (k/24); k ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke(); return;
+  }
+  const flick = 1 + Math.sin(t/110)*0.03 + Math.sin(t/47)*0.02;
+  const tremble = o.tremble * (Math.sin(t/19)*0.6 + Math.sin(t/31)*0.4);
+  const fh = s * 0.95 * flick, fw = s * 0.36;
+  const tipX = cx + (o.bend * 0.6 + tremble * 0.25 + Math.sin(t/170)*0.04) * fh;
+  const col = o.color;
+  // gloed
+  const halo = g.createRadialGradient(cx, base - fh*0.45, 0, cx, base - fh*0.45, s*1.4);
+  halo.addColorStop(0, hexA(col, o.voice ? 0.45 : 0.28)); halo.addColorStop(1, hexA(col, 0));
+  g.fillStyle = halo; g.fillRect(0, 0, w, h);
+  // vlam
+  const fg = g.createRadialGradient(cx, base - fh*0.25, 0, cx, base - fh*0.4, fh*0.75);
+  fg.addColorStop(0, "rgba(255,255,240,1)"); fg.addColorStop(0.3, "rgba(255,240,200,.98)"); fg.addColorStop(0.6, hexA(col, .95)); fg.addColorStop(1, hexA(col, 0.15));
+  g.fillStyle = fg;
+  g.beginPath(); g.moveTo(cx - fw*0.5, base - s*0.04);
+  g.bezierCurveTo(cx - fw*0.75, base - fh*0.45, tipX - fw*0.1, base - fh*0.75, tipX, base - fh);
+  g.bezierCurveTo(tipX + fw*0.1, base - fh*0.75, cx + fw*0.75, base - fh*0.45, cx + fw*0.5, base - s*0.04);
+  g.quadraticCurveTo(cx, base + s*0.06, cx - fw*0.5, base - s*0.04); g.fill();
+  // blauwe kern
+  g.fillStyle = "rgba(110,150,255,.22)"; g.beginPath(); g.ellipse(cx, base - s*0.07, fw*0.12, s*0.045, 0, 0, Math.PI*2); g.fill();
+}
+function hexA(hex, a){ const n = parseInt(hex.slice(1), 16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+let lastHintBuzz = 0;
+function renderFlame(t){
+  if ($("play").classList.contains("on")){
+    if (fcv.width < 2) sizeFlame();
+    // buigen: tegen de beweging in (laag "buig", vanaf de slaapzaal)
+    const a = S.ray && !usingTouch ? { x: ang.yaw / 30, y: ang.pitch / 30 } : { x: pos.x, y: pos.y };
+    if (lastAng){ const v = (a.x - lastAng.x) * 60; bendV += (Math.max(-1, Math.min(1, -v * 0.6)) - bendV) * 0.12; }
+    lastAng = a;
+    const color = has("kleur") && myColor ? myColor : "#ffb347";
+    drawFlame(fctx, fcv.width, fcv.height, t, {
+      lit: game.lit, color,
+      tremble: has("tril") ? game.hint : 0,
+      bend: has("buig") ? bendV : 0,
+      voice: has("stem") && t - game.leeT < 6000,
+    });
+    // trillen ook voelen (Android): sneller naarmate je dichter bij iets bent
+    if (has("tril") && game.hint > 0.25 && t - lastHintBuzz > 700 - game.hint * 550){ buzz(12); lastHintBuzz = t; }
+  }
+  if ($("end").classList.contains("on")){
+    const ec = $("endCv");
+    drawFlame(ec.getContext("2d"), ec.width, ec.height, t, { lit:true, color: myColor || "#ffb347", tremble:0, bend:0, voice:true });
+  }
+  requestAnimationFrame(renderFlame);
+}
+requestAnimationFrame(renderFlame);
+
+// ---------- tikken en vasthouden ----------
+// tik = meteen een tap; zolang je vinger blijft liggen, gaat h:1 mee met elke positie ("vasthouden")
+let holding = false;
+const area = $("flameArea");
+area.addEventListener("pointerdown", (e) => {
+  holding = true; area.classList.add("hold");
+  try { area.setPointerCapture(e.pointerId); } catch {}
+  send({ t:"tap" }); sendPos(); buzz(15);
+});
+function release(){ if (!holding) return; holding = false; area.classList.remove("hold"); sendPos(); }
+area.addEventListener("pointerup", release);
+area.addEventListener("pointercancel", release);
+area.addEventListener("lostpointercapture", release);
+area.addEventListener("contextmenu", (e) => e.preventDefault()); // lang drukken = vasthouden, geen menu
+
+// ---------- verbinding ----------
+let ws = null, myId = null, myColor = null, myHue = null, rtt = null, retry = 0, connected = false;
+try { myId = localStorage.getItem("lee-id"); } catch {}
+function send(m){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function connect(){
+  const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
+  ws = new WebSocket(url);
+  ws.onopen = () => { retry = 0; connected = true; send({ t:"hello", role:"phone", id: myId }); setConn(); };
+  ws.onclose = () => { connected = false; setConn(); setTimeout(connect, Math.min(4000, 300 * 2 ** retry++)); };
+  ws.onerror = () => {};
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.t === "welcome"){
+      myId = m.id; myColor = m.color; myHue = m.hue;
+      if (myHue != null) document.body.style.setProperty("--hue", myHue);
+      updateBorder();
+      try { localStorage.setItem("lee-id", myId); } catch {}
+      $("myColor").style.background = myColor;
+      setConn();
+      if ($("full").classList.contains("on")) show(yaw0 == null && !usingTouch ? "calibrate" : "play");
+    }
+    if (m.t === "full"){ $("fullText").textContent = `Er branden al ${m.max} kaarsen in Lee's herinnering. Probeer het zo meteen opnieuw.`; show("full"); }
+    if (m.t === "pong") rtt = Math.round(performance.now() - m.c);
+    if (m.t === "st") onSt(m);
+    if (m.t === "say") onSay(m);
+    if (m.t === "hint") game.hint = m.v;
+    if (m.t === "end") showEnd(m);
+  };
+}
+function setConn(){ $("conn").textContent = connected ? (myId ? myId : "verbonden") : "verbinding weg…"; }
+
+// ~30 posities per seconde versturen (met h = vinger op het scherm)
+function sendPos(){
+  if (!connected) return;
+  const h = holding ? 1 : 0;
+  if (S.ray && !usingTouch) send({ t:"o", yaw: +ang.yaw.toFixed(2), pitch: +ang.pitch.toFixed(2), h });
+  else send({ t:"p", x: +pos.x.toFixed(4), y: +pos.y.toFixed(4), h });
+  sentCount++;
+}
+setInterval(() => {
+  if (document.visibilityState !== "visible") return;
+  if (!$("play").classList.contains("on")) return;
+  sendPos();
+}, 33);
+setInterval(() => send({ t:"ping", c: performance.now() }), 2000);
+setInterval(() => { evHz = evCount; evCount = 0; sentHz = sentCount; sentCount = 0; }, 1000);
+
+// ---------- debugweergave ----------
+function fmt(n, d=1){ return n == null ? "–" : (n >= 0 ? " " : "") + n.toFixed(d); }
+function renderDebug(){
+  if ($("dbgBox").open){
+    $("dbg").textContent =
+      `sensor  ${usingTouch ? "touchpad" : (raw ? (raw.abs ? "absoluut" : "relatief") : "geen data")}\n` +
+      `alpha ${fmt(raw && raw.a)}  beta ${fmt(raw && raw.b)}  gamma ${fmt(raw && raw.g)}\n` +
+      `yaw   ${fmt(yaw)}  pitch ${fmt(pitch)}\n` +
+      `nul   ${fmt(yaw0)}  ${fmt(pitch0)}\n` +
+      (S.ray && !usingTouch
+        ? `straal yaw ${fmt(ang.yaw)}°  pitch ${fmt(ang.pitch)}°\n`
+        : `x ${fmt(pos.x, 3)}  y ${fmt(pos.y, 3)}\n`) +
+      `vlam  ${game.lit ? "brandt" : "UIT"}  lagen ${game.layers.join("+") || "–"}  trillen ${game.hint}\n` +
+      `trackingkleur ${myHue == null ? "–" : myHue + "°"}\n` +
+      `sensor ${evHz} Hz   verzonden ${sentHz} Hz\n` +
+      `ping naar server ${rtt == null ? "–" : rtt + " ms"}\n` +
+      `scherm ${screenAngle()}°   wake lock ${wakeLock && !wakeLock.released ? "aan" : "uit"}`;
+  }
+  requestAnimationFrame(renderDebug);
+}
+requestAnimationFrame(renderDebug);
+
+// ---------- instellingen-UI ----------
+function bindRange(id, key, label, suffix=""){
+  const el = $(id); el.value = S[key];
+  const upd = () => { S[key] = +el.value; $(label).textContent = el.value + suffix; saveSettings(); };
+  el.addEventListener("input", upd); upd();
+}
+bindRange("optYaw", "yaw", "vYaw", "°");
+bindRange("optPitch", "pitch", "vPitch", "°");
+bindRange("optMin", "min", "vMin");
+bindRange("optBeta", "beta", "vBeta");
+$("optMode").value = S.mode; $("optMode").onchange = e => { S.mode = e.target.value; saveSettings(); yaw0 = null; show("calibrate"); updateCalText(); };
+$("optMap").value = S.map; $("optMap").onchange = e => { S.map = e.target.value; saveSettings(); };
+$("optRay").checked = S.ray; $("optRay").onchange = e => { S.ray = e.target.checked; saveSettings(); yaw0 = null; fx.reset(); fy.reset(); updateCalText(); if (!usingTouch) show("calibrate"); };
+$("optBorder").checked = S.border; $("optBorder").onchange = e => { S.border = e.target.checked; saveSettings(); updateBorder(); };
+function updateBorder(){
+  const playing = $("play").classList.contains("on") || $("calibrate").classList.contains("on");
+  // de lichtrand is enkel nodig als de camera je zoekt (straal-modus met sensor, niet met het touchpad)
+  document.body.classList.toggle("track", S.border && S.ray && !usingTouch && myHue != null && playing);
+}
+setInterval(updateBorder, 500);
+$("optEdge").checked = S.edge; $("optEdge").onchange = e => { S.edge = e.target.checked; saveSettings(); };
+$("optTouch").checked = S.touch; $("optTouch").onchange = e => { S.touch = e.target.checked; saveSettings(); setTouch(S.touch); if (!S.touch && yaw0 == null) show("calibrate"); };
+function updateCalText(){
+  const side = S.mode === "back" ? "achterkant" : "bovenkant";
+  $("calText").textContent = S.ray
+    ? `Ga ergens in de kamer staan, richt de ${side} van je gsm op het kruis in het midden van de poort en tik. Daarna mag je rondwandelen.`
+    : `Richt de ${side} van je gsm op het kruis in het midden van de poort en tik.`;
+}
+updateCalText();
+
+// ---------- flow ----------
+function startPlay(){ show("play"); sizeFlame(); }
+$("btnStart").onclick = async () => {
+  let granted = true;
+  try {
+    // iOS: toestemming moet vanuit een tik gevraagd worden
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function"){
+      granted = (await DeviceOrientationEvent.requestPermission()) === "granted";
+    }
+  } catch (err) { console.warn(err); granted = false; }
+
+  keepAwake();
+  if (!ws) connect();
+
+  if (granted && !S.touch){
+    window.addEventListener("deviceorientation", onOrientation);
+    // geen sensordata na 1,5 s? dan touchpad
+    setTimeout(() => {
+      // automatische fallback: niet opslaan, zodat een volgende poging weer de sensor probeert
+      if (!raw){ setTouch(true); $("optTouch").checked = true; touchStart(); }
+    }, 1500);
+    show("calibrate");
+  } else {
+    if (granted) window.addEventListener("deviceorientation", onOrientation);
+    setTouch(true); touchStart();
+  }
+};
+// touchpad: geen kruis om op te richten, dus meteen beginnen (cal = start van het verhaal)
+function touchStart(){ startPlay(); const wait = setInterval(() => { if (connected){ clearInterval(wait); calibrate(); } }, 100); }
+$("btnCal").onclick = () => { calibrate(); startPlay(); };
+$("btnRecal").onclick = () => { if (usingTouch){ calibrate(); } else { show("calibrate"); } };
+$("btnAgain").onclick = () => { endShown = false; send({ t:"again" }); $("say").textContent = ""; startPlay(); };
+$("btnRetry").onclick = () => { if (ws) ws.close(); };
+</script>
+</body>
+</html>

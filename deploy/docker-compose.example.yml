@@ -1,0 +1,9 @@
+# Voorbeeld: voeg de service "lee" toe aan de docker-compose.yml op je VPS (naast Caddy),
+# in hetzelfde netwerk als Caddy. Pas "build" aan naar de map waar je het project neerzet.
+services:
+  lee:
+    build: ./lee
+    restart: unless-stopped
+    environment:
+      - MAX_PLAYERS=6
+    # geen "ports": enkel Caddy praat met deze container (via het gedeelde netwerk)

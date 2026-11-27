@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lee – tracker</title>
+<style>
+  :root { --bg:#0b0907; --fg:#f3e9dc; --muted:#a39282; --accent:#ffb347; --line:#2a231d; --panel:#15110d; --ok:#9fe39f; --bad:#ff8a7a; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:16px; padding:16px; }
+  @media (max-width:900px){ main { grid-template-columns:1fr; } }
+  h1 { font-size:18px; margin:0 0 4px; }
+  h2 { font-size:14px; margin:16px 0 6px; color:var(--accent); font-weight:600; }
+  p, .muted { color:var(--muted); margin:0 0 8px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  #stage { position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:10px; overflow:hidden; cursor:crosshair; touch-action:none; }
+  #stage canvas { position:absolute; inset:0; width:100%; height:100%; }
+  button, select, input { font:inherit; color:var(--fg); background:#1d1712; border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
+  button { cursor:pointer; }
+  button.on { background:var(--accent); color:#1b120a; border-color:var(--accent); }
+  button:disabled { opacity:.4; cursor:default; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:3px 4px; }
+  td input { width:62px; }
+  td button { padding:4px 8px; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:middle; margin-right:6px; }
+  .mono { font:12px/1.5 ui-monospace,Menlo,monospace; white-space:pre; }
+  .ok { color:var(--ok); } .mid { color:var(--accent); } .bad { color:var(--bad); }
+  #map { width:100%; height:auto; background:#000; border-radius:8px; touch-action:none; cursor:grab; }
+  label.inline { display:flex; justify-content:space-between; gap:8px; align-items:center; margin:4px 0; }
+  label.inline input[type=range] { flex:1; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Lee – tracker</h1>
+    <p>Zet deze laptop met webcam <b>zo hoog mogelijk achter de bezoekers</b>, kijkend over hun schouders naar de muur. De camera zoekt de gekleurde lichtrand op elke gsm.</p>
+    <div id="stage"><canvas id="view"></canvas></div>
+    <div class="row">
+      <button id="btnCam">Camera aan</button>
+      <select id="camSel"><option value="">standaardcamera</option></select>
+      <label class="row"><input type="checkbox" id="optMask"> toon wat de camera ziet als kleur</label>
+    </div>
+    <div class="row">
+      <span class="muted">In het beeld klikken:</span>
+      <select id="clickMode">
+        <option value="cal">zet het actieve kalibratiepunt</option>
+        <option value="zone">sleep een negeerzone</option>
+      </select>
+      <button id="btnZones">Wis negeerzones</button>
+    </div>
+    <p class="muted">Teken een <b>negeerzone</b> over de projectie, nooduitgangbordjes, lampen en ramen: wat daar oplicht wordt nooit als gsm gezien. Zet de belichting laag en de schermhelderheid van de gsm's op max.</p>
+
+    <h2>Camera</h2>
+    <div id="camCtl" class="muted">Zet de camera aan om belichting, witbalans en focus vast te zetten.</div>
+  </section>
+
+  <aside class="panel">
+    <div class="mono" id="status">server: verbinden…</div>
+
+    <h2>Spelers</h2>
+    <div id="plist" class="muted">nog geen gsm's</div>
+
+    <h2>Kalibratie camera → kamer</h2>
+    <p>Leg minstens 4, liefst <b>9 kruisjes in 3 rijen</b> (vooraan, midden, achteraan, telkens links, midden en rechts) over de hele speelzone. Meet ze op in meter: x = langs de muur, z = afstand tot de muur. Houd een gsm op <b>borsthoogte</b> boven een kruisje en klik <b>Vang</b>: de tracker middelt 1 seconde.</p>
+    <p>Vanaf 5 punten zie je per punt hoeveel cm de kalibratie ernaast zit als dat punt niet meetelt. Vanaf 6 punten wijst de tracker een verkeerd opgemeten kruisje aan.</p>
+    <div class="row"><span class="muted">Vang met</span><select id="capSel"></select></div>
+    <table id="calTable"></table>
+    <div class="row">
+      <button id="btnAdd">+ punt</button>
+      <button id="btnClear">Wis kalibratie</button>
+    </div>
+    <label class="row"><input type="checkbox" id="optLens"> lensvervorming corrigeren (vanaf 6 punten, enkel als het helpt)</label>
+    <div id="calState" class="muted"></div>
+
+    <h2>Kamer (bovenaanzicht)</h2>
+    <p>Sleep een speler om een positie te simuleren zonder camera. Dubbelklik om terug op automatisch te zetten. Het kleine bolletje is de ongefilterde meting.</p>
+    <canvas id="map" width="680" height="560"></canvas>
+
+    <h2>Detectie</h2>
+    <label class="inline">Rekenresolutie
+      <select id="optRes"><option value="320">320 px</option><option value="480">480 px</option><option value="640">640 px</option></select>
+    </label>
+    <label class="inline">Min. helderheid <span id="vV"></span><input type="range" id="optV" min="0.2" max="1" step="0.02"></label>
+    <label class="inline">Min. verzadiging <span id="vS"></span><input type="range" id="optS" min="0.1" max="1" step="0.02"></label>
+    <label class="inline">Kleurmarge <span id="vH"></span><input type="range" id="optH" min="5" max="40" step="1"></label>
+    <label class="inline">Min. pixels <span id="vN"></span><input type="range" id="optN" min="2" max="200" step="1"></label>
+    <h2>Filter (positie)</h2>
+    <label class="inline">Min-cutoff <span id="vFm"></span><input type="range" id="optFm" min="0.1" max="5" step="0.1"></label>
+    <label class="inline">Beta <span id="vFb"></span><input type="range" id="optFb" min="0" max="15" step="0.5"></label>
+    <p class="muted">Min-cutoff lager = stabieler als iemand stilstaat. Beta hoger = minder achterstand als iemand wandelt.</p>
+  </aside>
+</main>
+
+<script src="/lee-math.js"></script>
+<script>
+const M = window.LeeMath;
+const $ = (id) => document.getElementById(id);
+
+// ---------- instellingen ----------
+const DEF = {
+  v: 0.55, s: 0.45, h: 16, n: 6, res: 480, fmin: 0.8, fbeta: 4, lens: true,
+  aspect: 4 / 3,   // beeldverhouding van de camera bij het kalibreren
+  // kalibratiepunten: kamer (meter) + beeld (0..1, null = nog niet ingesteld)
+  cal: [
+    { x:-1, z:1.5, u:null, v:null },
+    { x: 1, z:1.5, u:null, v:null },
+    { x: 1, z:3.5, u:null, v:null },
+    { x:-1, z:3.5, u:null, v:null },
+  ],
+  zones: [],       // negeerzones in het beeld: { u0, v0, u1, v1 } (0..1)
+  cam: {},         // vastgezette camera-instellingen
+};
+let S = JSON.parse(JSON.stringify(DEF));
+try { S = { ...S, ...JSON.parse(localStorage.getItem("lee-tracker") || "{}") }; } catch {}
+if (!Array.isArray(S.cal) || S.cal.length < 4) S.cal = JSON.parse(JSON.stringify(DEF.cal));
+if (!Array.isArray(S.zones)) S.zones = [];
+if (!S.cam || typeof S.cam !== "object") S.cam = {};
+delete S.a; // oud gladstrijk-schuifje, vervangen door het One Euro-filter
+function save(){ try { localStorage.setItem("lee-tracker", JSON.stringify(S)); } catch {} }
+
+const cm = (m) => Number.isFinite(m) ? Math.round(m * 100) : "∞";
+const errClass = (m) => !Number.isFinite(m) ? "bad" : m < 0.06 ? "ok" : m < 0.15 ? "mid" : "bad";
+const ERR_COLOR = { ok:"#9fe39f", mid:"#ffb347", bad:"#ff8a7a" };
+
+// ---------- kalibratie ----------
+let CAL = null; // resultaat van M.fitCalibration
+let calIdx = 0; // actief punt (klikken in beeld / volgende om te vangen)
+function captured(){ return S.cal.map((c, i) => c.u != null ? i : -1).filter(i => i >= 0); }
+function updateCal(){
+  const idx = captured();
+  CAL = idx.length >= 4 ? M.fitCalibration(idx.map(i => S.cal[i]), { aspect:S.aspect, lens:S.lens }) : null;
+  if (CAL) CAL.idx = idx;
+  let s;
+  if (CAL){
+    s = `✓ gekalibreerd met ${idx.length} punten`;
+    s += CAL.looRms != null ? ` · fout gemiddeld ±${cm(CAL.looRms)} cm` : " · voeg een 5e punt toe om de nauwkeurigheid te meten";
+    if (CAL.k1) s += ` · lens k1 ${CAL.k1.toFixed(3)}`;
+    if (CAL.suspect >= 0) s += ` · punt ${CAL.idx[CAL.suspect] + 1} lijkt verkeerd opgemeten of gevangen: meet het na of vang het opnieuw`;
+  } else s = idx.length >= 4 ? "punten liggen (bijna) op één lijn" : `${idx.length}/4 punten gevangen`;
+  if (capture) s = `vangen voor punt ${capture.i + 1}… ${capture.samples.length} beelden`;
+  $("calState").textContent = s;
+}
+function errFor(i){
+  if (!CAL) return null;
+  const k = CAL.idx.indexOf(i);
+  if (k < 0) return null;
+  return CAL.loo ? CAL.loo[k] : null;
+}
+function renderCal(){
+  $("calTable").innerHTML = `<tr class="muted"><td>#</td><td>x (m)</td><td>z (m)</td><td>beeld</td><td>fout</td><td></td><td></td></tr>` +
+    S.cal.map((c, i) => {
+      const e = errFor(i), sus = CAL && CAL.suspect >= 0 && CAL.idx[CAL.suspect] === i;
+      return `<tr${i === calIdx ? ' style="color:var(--accent)"' : ""}${sus ? ' title="dit punt lijkt verkeerd"' : ""}>
+      <td>${i + 1}</td>
+      <td><input type="number" step="0.05" data-i="${i}" data-k="x" value="${c.x}"></td>
+      <td><input type="number" step="0.05" data-i="${i}" data-k="z" value="${c.z}"></td>
+      <td class="muted">${c.u == null ? "–" : "✓"}</td>
+      <td class="${sus ? "bad" : e == null ? "muted" : errClass(e)}">${sus ? "verdacht" : e == null ? "–" : cm(e) + " cm"}</td>
+      <td><button data-cap="${i}">Vang</button></td>
+      <td><button data-del="${i}" title="punt verwijderen"${S.cal.length <= 4 ? " disabled" : ""}>×</button></td></tr>`;
+    }).join("");
+  $("calTable").querySelectorAll("input").forEach(el => el.onchange = () => {
+    S.cal[+el.dataset.i][el.dataset.k] = +el.value; save(); updateCal(); renderCal();
+  });
+  $("calTable").querySelectorAll("button[data-cap]").forEach(el => el.onclick = () => startCapture(+el.dataset.cap));
+  $("calTable").querySelectorAll("button[data-del]").forEach(el => el.onclick = () => {
+    if (S.cal.length <= 4) return;
+    S.cal.splice(+el.dataset.del, 1); calIdx = Math.min(calIdx, S.cal.length - 1);
+    save(); updateCal(); renderCal();
+  });
+}
+$("btnAdd").onclick = () => {
+  if (S.cal.length >= 12) return alertBox("Maximaal 12 punten.");
+  const last = S.cal[S.cal.length - 1];
+  S.cal.push({ x:last.x, z:last.z, u:null, v:null }); calIdx = S.cal.length - 1;
+  save(); updateCal(); renderCal();
+};
+$("btnClear").onclick = () => { S.cal.forEach(c => { c.u = c.v = null; }); calIdx = 0; save(); updateCal(); renderCal(); };
+$("optLens").checked = S.lens;
+$("optLens").onchange = (e) => { S.lens = e.target.checked; save(); updateCal(); renderCal(); };
+
+// Vangen: 1 seconde lang de positie van één gsm in het beeld verzamelen en de mediaan nemen.
+let capture = null; // { i, id, until, samples:[[u,v]] }
+function startCapture(i){
+  let id = $("capSel").value;
+  if (!id || !players.has(id)){
+    const seen = [...players.entries()].filter(([, p]) => p.img);
+    if (seen.length !== 1){ alertBox(seen.length ? "Meerdere gsm's in beeld: kies bij 'Vang met' welke." : "Geen gsm in beeld om te vangen."); return; }
+    id = seen[0][0];
+  }
+  if (!stream){ alertBox("Zet eerst de camera aan."); return; }
+  capture = { i, id, until: performance.now() + 1000, samples: [] };
+  calIdx = i; renderCal(); updateCal();
+}
+function finishCapture(now){
+  if (!capture || now < capture.until) return;
+  const c = capture; capture = null;
+  if (c.samples.length < 5){ alertBox(`Gsm ${c.id} was te weinig in beeld (${c.samples.length} beelden). Probeer opnieuw.`); updateCal(); return; }
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+  S.cal[c.i].u = med(c.samples.map(s => s[0]));
+  S.cal[c.i].v = med(c.samples.map(s => s[1]));
+  const next = S.cal.findIndex((p, k) => k > c.i && p.u == null);
+  calIdx = next >= 0 ? next : (c.i + 1) % S.cal.length;
+  save(); updateCal(); renderCal();
+}
+
+// ---------- spelers ----------
+// id -> { color, hue, img:{u,v,n,parts,t}|null, px:{cx,cy,t}|null, pos:{x,z}|null, raw:{x,z}|null, manual, fx, fz }
+const players = new Map();
+function getP(id, color, hue){
+  let p = players.get(id);
+  if (!p){ p = { color:"#ffb347", hue:0, img:null, px:null, pos:null, raw:null, manual:false, fx:M.oneEuro(), fz:M.oneEuro() }; players.set(id, p); }
+  if (color) p.color = color;
+  if (hue != null) p.hue = hue;
+  return p;
+}
+
+// ---------- verbinding ----------
+let ws, connected = false, retry = 0;
+function send(m){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function connect(){
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host);
+  ws.onopen = () => { connected = true; retry = 0; send({ t:"hello", role:"tracker" }); };
+  ws.onclose = () => { connected = false; setTimeout(connect, Math.min(4000, 300 * 2 ** retry++)); };
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.t === "state"){ players.clear(); m.players.forEach(pl => getP(pl.id, pl.color, pl.hue)); renderList(); }
+    if (m.t === "join"){ getP(m.id, m.color, m.hue); renderList(); }
+    if (m.t === "leave"){ players.delete(m.id); renderList(); }
+  };
+}
+
+// ---------- camera ----------
+const video = document.createElement("video");
+video.muted = true; video.playsInline = true;
+// in de pagina houden (onzichtbaar): sommige browsers decoderen een losse video niet
+video.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
+document.body.appendChild(video);
+let stream = null, camGen = 0;
+const proc = document.createElement("canvas");
+const pctx = proc.getContext("2d", { willReadFrequently:true });
+
+async function listCams(){
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const sel = $("camSel"), cur = sel.value;
+    sel.innerHTML = `<option value="">standaardcamera</option>` +
+      devs.map((d, i) => `<option value="${d.deviceId}">${d.label || "camera " + (i + 1)}</option>`).join("");
+    sel.value = cur;
+  } catch {}
+}
+async function startCam(){
+  stopCam();
+  try {
+    const id = $("camSel").value;
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30 }, ...(id ? { deviceId:{ exact:id } } : {}) },
+      audio: false,
+    });
+    video.srcObject = stream; await video.play();
+    const asp = video.videoWidth / video.videoHeight;
+    $("stage").style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+    if (Math.abs(asp - S.aspect) > 0.01){
+      if (captured().length) alertBox("Andere beeldverhouding dan bij het kalibreren: kalibreer opnieuw.");
+      S.aspect = asp; save(); updateCal(); renderCal();
+    }
+    $("btnCam").textContent = "Camera uit"; $("btnCam").classList.add("on");
+    listCams(); setupCamCtl(); await applyCam();
+    if (video.requestVideoFrameCallback){
+      const gen = ++camGen; // na een cameragewissel mag de oude lus niet blijven meedraaien
+      const onFrame = () => { if (gen !== camGen || !stream) return; detect(performance.now()); video.requestVideoFrameCallback(onFrame); };
+      video.requestVideoFrameCallback(onFrame);
+    }
+  } catch (err) {
+    alertBox("Camera lukt niet: " + err.message + (window.isSecureContext ? "" : " (open deze pagina via localhost of https)"));
+  }
+}
+function stopCam(){
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null;
+  $("btnCam").textContent = "Camera aan"; $("btnCam").classList.remove("on");
+}
+$("btnCam").onclick = () => stream ? stopCam() : startCam();
+$("camSel").onchange = () => { if (stream) startCam(); };
+let msg = "";
+function alertBox(t){ msg = t; setTimeout(() => { if (msg === t) msg = ""; }, 6000); }
+
+// Belichting, witbalans en focus vastzetten. Automatisch belichten maakt de gsm-randen wit (kleur weg),
+// automatische witbalans verschuift de kleuren. Werkt in Chrome met de meeste usb-webcams.
+function camTrack(){ return stream && stream.getVideoTracks()[0]; }
+function setupCamCtl(){
+  const track = camTrack(), el = $("camCtl");
+  const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+  const cur = track && track.getSettings ? track.getSettings() : {};
+  const has = (k, v) => Array.isArray(caps[k]) && caps[k].includes(v);
+  const html = [];
+  if (has("exposureMode", "manual") && caps.exposureTime){
+    if (S.cam.expTime == null) S.cam.expTime = cur.exposureTime ?? caps.exposureTime.min;
+    html.push(`<label class="row"><input type="checkbox" data-c="expLock"${S.cam.expLock ? " checked" : ""}> belichting vast</label>
+      <label class="inline">Belichtingstijd <span id="cExp">${S.cam.expTime}</span><input type="range" data-r="expTime" min="${caps.exposureTime.min}" max="${Math.min(caps.exposureTime.max, 2000)}" step="${caps.exposureTime.step || 1}" value="${S.cam.expTime}"></label>`);
+  }
+  if (caps.exposureCompensation){
+    if (S.cam.expComp == null) S.cam.expComp = cur.exposureCompensation ?? 0;
+    html.push(`<label class="inline">Belichtingscorrectie <span id="cComp">${S.cam.expComp}</span><input type="range" data-r="expComp" min="${caps.exposureCompensation.min}" max="${caps.exposureCompensation.max}" step="${caps.exposureCompensation.step || 0.1}" value="${S.cam.expComp}"></label>`);
+  }
+  if (has("whiteBalanceMode", "manual")) html.push(`<label class="row"><input type="checkbox" data-c="wbLock"${S.cam.wbLock ? " checked" : ""}> witbalans vast</label>`);
+  if (has("focusMode", "manual")) html.push(`<label class="row"><input type="checkbox" data-c="focusLock"${S.cam.focusLock ? " checked" : ""}> focus vast</label>`);
+  el.innerHTML = html.length ? html.join("")
+    : "Deze camera of browser laat geen belichting of witbalans instellen. Zet ze vast in de software van de camera (of probeer Chrome).";
+  el.querySelectorAll("input[data-c]").forEach(i => i.onchange = () => { S.cam[i.dataset.c] = i.checked; save(); applyCam(); });
+  el.querySelectorAll("input[data-r]").forEach(i => i.oninput = () => {
+    S.cam[i.dataset.r] = +i.value; save();
+    const lab = i.dataset.r === "expTime" ? $("cExp") : $("cComp"); if (lab) lab.textContent = i.value;
+    applyCam();
+  });
+}
+async function applyCam(){
+  const track = camTrack(); if (!track || !track.getCapabilities) return;
+  const caps = track.getCapabilities(), has = (k, v) => Array.isArray(caps[k]) && caps[k].includes(v);
+  const c = {};
+  if (caps.exposureTime && has("exposureMode", "manual") && S.cam.expLock){ c.exposureMode = "manual"; c.exposureTime = S.cam.expTime; }
+  else if (has("exposureMode", "continuous")) c.exposureMode = "continuous";
+  if (caps.exposureCompensation && S.cam.expComp != null) c.exposureCompensation = S.cam.expComp;
+  if (has("whiteBalanceMode", "manual") && S.cam.wbLock) c.whiteBalanceMode = "manual";
+  else if (has("whiteBalanceMode", "continuous")) c.whiteBalanceMode = "continuous";
+  if (has("focusMode", "manual") && S.cam.focusLock) c.focusMode = "manual";
+  else if (has("focusMode", "continuous")) c.focusMode = "continuous";
+  if (!Object.keys(c).length) return;
+  try { await track.applyConstraints({ advanced:[c] }); }
+  catch (err) { alertBox("Camera-instelling lukt niet: " + err.message); }
+}
+
+// ---------- negeerzones ----------
+let zonesVer = 0, ignore = null, ignoreKey = "";
+function buildIgnore(w, h){
+  const key = `${w}x${h}#${zonesVer}`;
+  if (key === ignoreKey) return;
+  ignoreKey = key; ignore = new Uint8Array(w * h);
+  for (const z of S.zones){
+    const x0 = Math.max(0, Math.floor(z.u0 * w)), x1 = Math.min(w - 1, Math.ceil(z.u1 * w));
+    const y0 = Math.max(0, Math.floor(z.v0 * h)), y1 = Math.min(h - 1, Math.ceil(z.v1 * h));
+    for (let y = y0; y <= y1; y++) ignore.fill(1, y * w + x0, y * w + x1 + 1);
+  }
+}
+$("btnZones").onclick = () => { S.zones = []; zonesVer++; save(); };
+
+// ---------- detectie ----------
+let fps = 0, frames = 0, procMs = 0, labels = null;
+setInterval(() => { fps = frames; frames = 0; }, 1000);
+let maskData = null, lastVideoTime = -1;
+
+function detect(now){
+  if (!stream || video.readyState < 2) return;
+  const t0 = performance.now();
+  // rekenbeeld met dezelfde beeldverhouding als de camera (niet uitgerekt)
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+  const w = Math.min(+S.res, vw), h = Math.round(w * vh / vw);
+  if (proc.width !== w || proc.height !== h){ proc.width = w; proc.height = h; }
+  if (!labels || labels.length !== w * h) labels = new Int8Array(w * h);
+  buildIgnore(w, h);
+  pctx.drawImage(video, 0, 0, w, h);
+  const img = pctx.getImageData(0, 0, w, h), d = img.data;
+
+  const list = [...players.entries()];
+  const hues = list.map(([, p]) => p.hue);
+  const vMin = S.v * 255, sMin = S.s, hMax = S.h;
+  labels.fill(-1);
+  for (let px = 0, i = 0, N = w * h; px < N; px++, i += 4){
+    if (ignore[px]) continue;
+    const r = d[i], g = d[i+1], b = d[i+2];
+    const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    if (mx < vMin) continue;            // snel: donkere pixels meteen overslaan
+    const [hu, sa] = M.hsv(r, g, b);
+    if (sa < sMin) continue;
+    let best = hMax + 1, hit = -1;
+    for (let j = 0; j < hues.length; j++){
+      const dd = M.hueDist(hu, hues[j]);
+      if (dd <= hMax && dd < best){ best = dd; hit = j; }
+    }
+    if (hit >= 0) labels[px] = hit;
+  }
+
+  // samenhangende vlekken per kleur, en per gsm de beste vlek kiezen
+  // Een gsm is klein in beeld: zelfs op 1,5 m van de camera nog geen 8% van de breedte.
+  // Grotere vlekken (projectie, verlichte muur, kleding) zijn geen gsm.
+  const maxSide = 0.12 * w;
+  const blobs = M.findBlobs(labels, w, h, 2).filter(b => b.x1 - b.x0 < maxSide && b.y1 - b.y0 < maxSide);
+  const gate = 0.12 * w;
+  const xMin = -ROOM.halfWidth - 2, xMax = ROOM.halfWidth + 2, zMax = ROOM.depth + 3;
+  list.forEach(([id, p], j) => {
+    const prev = p.px && now - p.px.t < 500 ? p.px : null;
+    const bl = M.pickBlob(blobs.filter(b => b.label === j), prev, gate);
+    if (bl && bl.n >= S.n){
+      p.px = { cx:bl.cx, cy:bl.cy, t:now };
+      p.img = { u:(bl.cx + 0.5) / w, v:(bl.cy + 0.5) / h, n:bl.n, parts:bl.parts, t:now };
+      if (capture && capture.id === id) capture.samples.push([p.img.u, p.img.v]);
+      if (CAL && !p.manual){
+        const [x, z] = M.imageToRoom(CAL, p.img.u, p.img.v);
+        // achter de horizon van de homografie komen absurde waarden: die negeren
+        if (Number.isFinite(x) && Number.isFinite(z) && x > xMin && x < xMax && z > -1 && z < zMax){
+          p.raw = { x, z };
+          p.pos = { x: p.fx.filter(x, now, S.fmin, S.fbeta), z: p.fz.filter(z, now, S.fmin, S.fbeta) };
+        }
+      }
+    } else if (p.img && now - p.img.t > 300) p.img = null;
+  });
+
+  if ($("optMask").checked){
+    for (let px = 0, i = 0, N = w * h; px < N; px++, i += 4){
+      const L = labels[px];
+      if (L >= 0){ const c = hexRgb(list[L][1].color); d[i] = c[0]; d[i+1] = c[1]; d[i+2] = c[2]; }
+      else if (ignore[px]){ d[i] = 40 + d[i] * 0.1; d[i+1] = d[i+2] = d[i+1] * 0.1; }
+      else { d[i] *= 0.15; d[i+1] *= 0.15; d[i+2] *= 0.15; }
+    }
+    maskData = img;
+  } else maskData = null;
+
+  procMs = performance.now() - t0;
+  frames++;
+}
+function hexRgb(hex){ const n = parseInt(hex.slice(1), 16); return [n>>16&255, n>>8&255, n&255]; }
+
+// posities versturen (~30 Hz): camera of handmatig
+setInterval(() => {
+  const now = performance.now();
+  for (const [id, p] of players){
+    if (!p.pos) continue;
+    const fresh = p.manual || (p.img && now - p.img.t < 300);
+    if (!fresh) continue;
+    send({ t:"pos", id, x:+p.pos.x.toFixed(3), z:+p.pos.z.toFixed(3), src: p.manual ? "manual" : "camera" });
+  }
+}, 33);
+
+// ---------- tekenen camerabeeld ----------
+const view = $("view"), vctx = view.getContext("2d");
+function drawView(now){
+  const r = view.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+  if (view.width !== Math.round(r.width * dpr) || view.height !== Math.round(r.height * dpr)){ view.width = Math.round(r.width * dpr); view.height = Math.round(r.height * dpr); }
+  const W = view.width, Hh = view.height;
+  vctx.fillStyle = "#000"; vctx.fillRect(0, 0, W, Hh);
+  if (maskData){ pctx.putImageData(maskData, 0, 0); vctx.imageSmoothingEnabled = false; vctx.drawImage(proc, 0, 0, W, Hh); }
+  else if (stream && video.readyState >= 2) vctx.drawImage(video, 0, 0, W, Hh);
+  else {
+    vctx.fillStyle = "#a39282"; vctx.font = `${16*dpr}px system-ui`; vctx.textAlign = "center";
+    vctx.fillText("camera staat uit – je kan posities ook slepen op de kaart", W/2, Hh/2);
+    vctx.textAlign = "left";
+  }
+  // negeerzones
+  vctx.lineWidth = 1.5*dpr;
+  for (const z of [...S.zones, ...(zoneDrag ? [normZone(zoneDrag)] : [])]){
+    vctx.fillStyle = "rgba(255,90,70,.18)"; vctx.strokeStyle = "rgba(255,120,100,.8)";
+    vctx.fillRect(z.u0*W, z.v0*Hh, (z.u1-z.u0)*W, (z.v1-z.v0)*Hh);
+    vctx.strokeRect(z.u0*W, z.v0*Hh, (z.u1-z.u0)*W, (z.v1-z.v0)*Hh);
+  }
+  // kalibratiepunten
+  vctx.lineWidth = 2*dpr; vctx.font = `${12*dpr}px ui-monospace,monospace`;
+  S.cal.forEach((c, i) => {
+    if (c.u == null) return;
+    const x = c.u * W, y = c.v * Hh, e = errFor(i);
+    vctx.strokeStyle = i === calIdx ? "#ffb347" : "#f3e9dc";
+    vctx.beginPath(); vctx.moveTo(x - 8*dpr, y); vctx.lineTo(x + 8*dpr, y); vctx.moveTo(x, y - 8*dpr); vctx.lineTo(x, y + 8*dpr); vctx.stroke();
+    vctx.fillStyle = e == null ? "#f3e9dc" : ERR_COLOR[errClass(e)];
+    vctx.fillText(`${i + 1} (${c.x}, ${c.z})${e == null ? "" : ` ${cm(e)} cm`}`, x + 10*dpr, y - 6*dpr);
+  });
+  // gedetecteerde gsm's
+  for (const [id, p] of players){
+    if (!p.img) continue;
+    const x = p.img.u * W, y = p.img.v * Hh;
+    vctx.strokeStyle = p.color; vctx.lineWidth = 3*dpr;
+    vctx.beginPath(); vctx.arc(x, y, 14*dpr, 0, Math.PI*2); vctx.stroke();
+    vctx.fillStyle = p.color; vctx.fillText(`${id} · ${p.img.n}px${p.img.parts > 1 ? ` (${p.img.parts} stukken)` : ""}`, x + 18*dpr, y + 4*dpr);
+    if (capture && capture.id === id){
+      const f = Math.min(1, 1 - (capture.until - now) / 1000);
+      vctx.strokeStyle = "#ffb347"; vctx.lineWidth = 4*dpr;
+      vctx.beginPath(); vctx.arc(x, y, 22*dpr, -Math.PI/2, -Math.PI/2 + f*Math.PI*2); vctx.stroke();
+    }
+  }
+}
+
+// klik in het beeld = kalibratiepunt zetten, of sleep = negeerzone tekenen
+let zoneDrag = null;
+const normZone = (z) => ({ u0:Math.min(z.u0, z.u1), v0:Math.min(z.v0, z.v1), u1:Math.max(z.u0, z.u1), v1:Math.max(z.v0, z.v1) });
+function viewUV(e){ const r = view.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; }
+view.addEventListener("pointerdown", (e) => {
+  const [u, v] = viewUV(e);
+  if ($("clickMode").value === "zone"){ zoneDrag = { u0:u, v0:v, u1:u, v1:v }; view.setPointerCapture(e.pointerId); return; }
+  S.cal[calIdx].u = u; S.cal[calIdx].v = v;
+  calIdx = (calIdx + 1) % S.cal.length;
+  save(); updateCal(); renderCal();
+});
+view.addEventListener("pointermove", (e) => { if (zoneDrag){ const [u, v] = viewUV(e); zoneDrag.u1 = u; zoneDrag.v1 = v; } });
+function endZone(){
+  if (!zoneDrag) return;
+  const z = normZone(zoneDrag); zoneDrag = null;
+  if ((z.u1 - z.u0) * (z.v1 - z.v0) > 0.0004){ S.zones.push(z); zonesVer++; save(); }
+}
+view.addEventListener("pointerup", endZone);
+view.addEventListener("pointercancel", () => { zoneDrag = null; });
+
+// ---------- spelerslijst ----------
+function renderList(){
+  $("plist").innerHTML = players.size ? [...players.entries()].map(([id, p]) =>
+    `<div><span class="sw" style="background:hsl(${p.hue} 100% 50%)"></span>${id} <span class="muted" id="ps-${id}"></span></div>`).join("")
+    : "nog geen gsm's";
+  const sel = $("capSel"), cur = sel.value;
+  sel.innerHTML = `<option value="">de enige gsm in beeld</option>` + [...players.keys()].map(id => `<option value="${id}">${id}</option>`).join("");
+  sel.value = players.has(cur) ? cur : "";
+}
+
+// ---------- kaart (bovenaanzicht, slepen = handmatig) ----------
+const map = $("map"), mctx = map.getContext("2d");
+const PAD = 30;
+function mapScale(){ return Math.min((map.width - 2*PAD) / (2*ROOM.halfWidth), (map.height - 2*PAD) / ROOM.depth); }
+const mX = (x) => map.width/2 + x*mapScale(), mZ = (z) => PAD + z*mapScale();
+const toRoom = (cx, cz) => ({ x:(cx - map.width/2) / mapScale(), z:Math.max(0.2, (cz - PAD) / mapScale()) });
+function drawMap(){
+  const W = map.width, Hh = map.height;
+  mctx.clearRect(0, 0, W, Hh);
+  mctx.strokeStyle = "rgba(243,233,220,.12)"; mctx.lineWidth = 1;
+  for (let x = Math.ceil(-ROOM.halfWidth); x <= ROOM.halfWidth; x++){ mctx.beginPath(); mctx.moveTo(mX(x), mZ(0)); mctx.lineTo(mX(x), mZ(ROOM.depth)); mctx.stroke(); }
+  for (let z = 0; z <= ROOM.depth; z++){ mctx.beginPath(); mctx.moveTo(mX(-ROOM.halfWidth), mZ(z)); mctx.lineTo(mX(ROOM.halfWidth), mZ(z)); mctx.stroke(); }
+  mctx.strokeStyle = "#c9a26b"; mctx.lineWidth = 6;
+  mctx.beginPath(); mctx.moveTo(mX(ROOM.wallCenterX - ROOM.wallWidth/2), mZ(0)); mctx.lineTo(mX(ROOM.wallCenterX + ROOM.wallWidth/2), mZ(0)); mctx.stroke();
+  mctx.fillStyle = "#a39282"; mctx.font = "18px system-ui"; mctx.fillText("muur / projectie", mX(-ROOM.wallWidth/2), mZ(0) + 22);
+  // kalibratiepunten, met een cirkel zo groot als hun fout
+  mctx.font = "16px ui-monospace,monospace";
+  S.cal.forEach((c, i) => {
+    const e = errFor(i), x = mX(c.x), y = mZ(c.z);
+    mctx.strokeStyle = c.u == null ? "#5a4c40" : "#ffb347"; mctx.lineWidth = 2;
+    mctx.beginPath(); mctx.moveTo(x - 8, y); mctx.lineTo(x + 8, y); mctx.moveTo(x, y - 8); mctx.lineTo(x, y + 8); mctx.stroke();
+    if (e != null && Number.isFinite(e)){ mctx.strokeStyle = "rgba(255,138,122,.6)"; mctx.beginPath(); mctx.arc(x, y, Math.max(3, e * mapScale()), 0, Math.PI*2); mctx.stroke(); }
+    mctx.fillStyle = "#a39282"; mctx.fillText(String(i + 1), x + 10, y - 8);
+  });
+  for (const [id, p] of players){
+    const pos = p.pos || ROOM.defaultPos;
+    if (p.raw && !p.manual){ mctx.fillStyle = "rgba(243,233,220,.7)"; mctx.beginPath(); mctx.arc(mX(p.raw.x), mZ(p.raw.z), 4, 0, Math.PI*2); mctx.fill(); }
+    mctx.fillStyle = p.pos ? p.color : "rgba(255,255,255,.25)";
+    mctx.beginPath(); mctx.arc(mX(pos.x), mZ(pos.z), 14, 0, Math.PI*2); mctx.fill();
+    mctx.strokeStyle = `hsl(${p.hue} 100% 50%)`; mctx.lineWidth = 3; mctx.stroke();
+    mctx.fillStyle = "#f3e9dc"; mctx.font = "16px system-ui";
+    mctx.fillText(`${id}${p.manual ? " (hand)" : ""}`, mX(pos.x) + 18, mZ(pos.z) + 5);
+  }
+}
+let drag = null;
+function mapPt(e){ const r = map.getBoundingClientRect(); return [(e.clientX - r.left) * map.width / r.width, (e.clientY - r.top) * map.height / r.height]; }
+map.addEventListener("pointerdown", (e) => {
+  const [cx, cz] = mapPt(e);
+  let best = null, bd = 40;
+  for (const [id, p] of players){
+    const pos = p.pos || ROOM.defaultPos, d = Math.hypot(mX(pos.x) - cx, mZ(pos.z) - cz);
+    if (d < bd){ bd = d; best = id; }
+  }
+  if (!best && players.size === 1) best = [...players.keys()][0];
+  if (!best) return;
+  drag = best; map.setPointerCapture(e.pointerId);
+  const p = players.get(best); p.manual = true; p.pos = toRoom(cx, cz);
+});
+map.addEventListener("pointermove", (e) => { if (!drag) return; const p = players.get(drag); if (p){ const [cx, cz] = mapPt(e); p.pos = toRoom(cx, cz); } });
+map.addEventListener("pointerup", () => drag = null);
+map.addEventListener("pointercancel", () => drag = null);
+map.addEventListener("dblclick", (e) => {
+  const [cx, cz] = mapPt(e);
+  for (const p of players.values()){
+    const pos = p.pos || ROOM.defaultPos;
+    if (Math.hypot(mX(pos.x) - cx, mZ(pos.z) - cz) < 40){ p.manual = false; p.fx.reset(); p.fz.reset(); }
+  }
+});
+
+// ---------- schuifjes ----------
+function bind(id, key, lab, fmt = (v) => v){
+  const el = $(id); el.value = S[key];
+  const u = () => { S[key] = +el.value; $(lab).textContent = fmt(S[key]); save(); };
+  el.oninput = u; u();
+}
+bind("optV", "v", "vV"); bind("optS", "s", "vS"); bind("optH", "h", "vH", v => v + "°"); bind("optN", "n", "vN");
+bind("optFm", "fmin", "vFm", v => v + " Hz"); bind("optFb", "fbeta", "vFb");
+$("optRes").value = String(S.res); $("optRes").onchange = (e) => { S.res = +e.target.value; save(); };
+
+// ---------- lus ----------
+function loop(){
+  const now = performance.now();
+  // zonder requestVideoFrameCallback: elk nieuw camerabeeld één keer verwerken
+  if (stream && !video.requestVideoFrameCallback && video.currentTime !== lastVideoTime){ lastVideoTime = video.currentTime; detect(now); }
+  finishCapture(now);
+  if (capture) updateCal();
+  drawView(now); drawMap();
+  $("status").textContent =
+    `server  ${connected ? "verbonden" : "NIET verbonden"}\n` +
+    `camera  ${stream ? `${video.videoWidth}×${video.videoHeight}, ${fps} fps, ${procMs.toFixed(1)} ms/beeld (${proc.width}×${proc.height})` : "uit"}\n` +
+    `kalib.  ${CAL ? `klaar, ${CAL.idx.length} punten${CAL.looRms != null ? `, fout ±${cm(CAL.looRms)} cm` : ""}` : "nog niet (4 punten nodig)"}` +
+    (msg ? `\n\n${msg}` : "");
+  for (const [id, p] of players){
+    const el = document.getElementById("ps-" + id);
+    if (!el) continue;
+    const src = p.manual ? "handmatig" : p.img ? (CAL ? `camera, ${p.img.n}px` : "in beeld, niet gekalibreerd") : "niet in beeld";
+    el.textContent = `${src}${p.pos ? ` · x ${p.pos.x.toFixed(2)} z ${p.pos.z.toFixed(2)} m` : ""}`;
+  }
+  requestAnimationFrame(loop);
+}
+
+updateCal(); renderCal(); renderList(); listCams(); connect();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

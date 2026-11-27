@@ -1,0 +1,16 @@
+# Render Blueprint voor Lee (https://render.com/docs/blueprint-spec)
+# Render → New → Blueprint → kies deze repo. Render leest dit bestand en maakt de web service aan.
+services:
+  - type: web
+    name: lee
+    runtime: node
+    plan: free            # "starter" (betalend) valt niet in slaap: aanrader voor de expo zelf
+    region: frankfurt     # dichtst bij Gent = minder vertraging
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MAX_PLAYERS
+        value: "6"
