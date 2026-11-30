@@ -84,6 +84,14 @@ def main():
                 const t2 = new Touch({identifier: 2, target: document.body, clientX: 90, clientY: 90});
                 r.pinch = fire(document.body, new TouchEvent('touchmove', {bubbles:true, cancelable:true, touches:[t1, t2], changedTouches:[t2]}));
                 return r; }""")
+            time.sleep(0.5)  # vorige aanraking moet ver genoeg terug liggen
+            dbl = p.evaluate("""() => {
+                const el = document.getElementById('task'), mk = () => { const t = new Touch({identifier: 5, target: el, clientX: 50, clientY: 50});
+                  return new TouchEvent('touchend', {bubbles:true, cancelable:true, changedTouches:[t]}); };
+                const a = mk(); el.dispatchEvent(a);
+                const b = mk(); el.dispatchEvent(b);
+                return { first: a.defaultPrevented, second: b.defaultPrevented }; }""")
+            ok(not dbl["first"] and dbl["second"], "Safari-dubbeltik: eerste tik normaal, tweede tik kan niet zoomen")
             ok(prevented["context"], "geen menu bij lang drukken (contextmenu geblokkeerd), ook buiten de vlam")
             ok(prevented["select"], "geen tekstselectie")
             ok(prevented["dbl"], "dubbeltikken zoomt niet in")
@@ -105,6 +113,7 @@ def main():
             ok(p.evaluate("getComputedStyle(document.body).position") == "fixed", "tijdens het spelen staat de pagina vast")
             ok(p.evaluate("getComputedStyle(document.getElementById('flameArea')).touchAction") == "none", "vlam: touch-action none")
             ok(p.evaluate("getComputedStyle(document.documentElement).touchAction") == "manipulation", "hele pagina: geen dubbeltik-zoom")
+            ok(p.evaluate("getComputedStyle(document.getElementById('task')).touchAction") == "manipulation", "ook op tekst en knoppen: touch-action manipulation")
             # het debugpaneel blijft wel bereikbaar door te scrollen
             p.evaluate("document.getElementById('dbgBox').open = true")
             time.sleep(0.2)

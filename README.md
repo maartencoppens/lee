@@ -75,6 +75,8 @@ Instellingen via omgevingsvariabelen: `PORT=3000` en `MAX_PLAYERS=6`.
 4. **Eindscherm** met je vlam in jouw kleur. _Nog eens_ begint opnieuw.
 5. _Herricht_ als de lamp verschoven is: je voortgang blijft. Herladen mag ook: je houdt je id, kleur en voortgang.
 
+**Gebaren van de browser staan uit tijdens het spelen**: knijpen om te zoomen (ook op iOS, dat `user-scalable=no` negeert), dubbeltikken, het vergrootglas en menu bij lang drukken, tekstselectie, scrollen en naar beneden trekken om te herladen. De pagina staat vast; enkel het debugpaneel scrollt nog (buiten de vlam). Je mag met meerdere vingers op de vlam drukken: je houdt vast zolang er minstens één vinger op ligt. Op Android gaat de pagina bij de start volledig scherm. Opent iemand de link in de browser van een app (Google-app, Instagram, …), dan vraagt het startscherm om Safari of Chrome te gebruiken: die app-browsers hebben vaak eigen gebaren op lang drukken.
+
 Wat je vlam op de gsm doet, hoort bij het verhaal: ze **trilt** (en de gsm zoemt, op Android) als je dicht bij de grendel komt, **buigt** tegen je beweging in, krijgt **jouw kleur** na de kapel, en gloeit op als Lee spreekt. Gedoofd zie je een rookpluimpje.
 
 ### Projectie (toetsen)
@@ -144,6 +146,10 @@ npm run e2e     # end-to-end in een echte Chrome (zie hieronder)
 **`test/e2e.py`** start de server en opent in een headless Chrome de projectie en twee echte gsm-pagina's (op gsm-formaat, in touchpad-modus), plus een nep-gsm in straal-modus en een fx-brug. Het speelt het volledige verhaal en controleert 43 dingen, onder meer: alle kamers en teksten op de gsm, de vlam die trilt bij de grendel, kaars doven en opnieuw aansteken, een laatkomer, de bel/wind/lamp bij de fx-brug, het eindscherm en het glasraam, de projectie herladen midden in het spel, de gsm herladen, _Nog eens_, Lee die in slaap valt, en dat er geen JavaScript-fouten zijn. Screenshots komen in `test/screens/`.
 
 **`test/slow-line.py`** zet een proxy tussen gsm en server die maar 800 B/s doorlaat met 150 ms vertraging, laat de gsm 30 s bewegen en meet hoe ver de lamp achterloopt. Moet onder 1 s blijven (vroeger liep dat op tot 6 s en meer). Draaien met `python3 test/slow-line.py`.
+
+**`test/gestures.py`** stuurt echte aanrakingen naar de gsm-pagina (Chrome DevTools Protocol, gsm-scherm met touch): vasthouden en slepen over de vlam, een tweede vinger erbij en weer weg, lang drukken, knijpen, dubbeltikken (ook de Safari-variant: de tweede tik van een dubbeltik wordt geblokkeerd), contextmenu, tekstselectie, scrollen, en of een vingertik nog een kaars aansteekt. 26 controles. Draaien met `python3 test/gestures.py`.
+
+**`test/bad-line.py`** zet `test/badline.js` tussen gsm en server: een mobiele lijn met vertraging, jitter en een dode verbinding. Controleert dat de projectie bij een ping van ±250-480 ms nog minstens 20 posities per seconde krijgt, en dat de gsm na een half-open verbinding (wifi ↔ 4G, iOS-scherm even uit) zelf opnieuw verbindt met dezelfde id. Draaien met `python3 test/bad-line.py`.
 
 Eenmalig installeren: `pip install playwright && python -m playwright install chromium`. Een eigen Chrome gebruiken: `CHROME=/pad/naar/chrome npm run e2e`.
 
@@ -366,7 +372,8 @@ In Render: service `lee` → _Settings_ → _Custom Domains_ → voeg `lee.palle
 - Voor de expo zelf: zet `plan: starter` in `render.yaml` (betalend, valt nooit in slaap), of open de projectie een kwartier vooraf.
 - Het glasraam en de voortgang worden bewaard in de browser van de projectielaptop, niet op de server. Gebruik dus steeds dezelfde laptop en browser.
 - Alles gaat via het internet: de projectielaptop heeft een verbinding nodig. Zonder internet kan je altijd terugvallen op `npm start` op de laptop.
-- **Vertraging?** Kijk in de HUD hoeveel Hz er per gsm binnenkomt (ideaal ±30). Bij een slechte verbinding komen er minder posities door. De gsm stuurt dan bewust minder (enkel de nieuwste positie telt), zodat de lamp niet seconden achter gaat lopen.
+- **Vertraging?** Kijk in de HUD hoeveel Hz er per gsm binnenkomt (ideaal ±30). Bij een slechte verbinding komen er minder posities door. De gsm stuurt dan bewust minder (enkel de nieuwste positie telt), zodat de lamp niet seconden achter gaat lopen. Gewone vertraging (een verre server of tunnel) remt niet: pas als de oudste positie langer dan ±0,5 s onderweg is, slaat de gsm posities over.
+- **Gsm blijft hangen?** De gsm pingt elke seconde. Komt er 3,5 s niets terug van de server, dan verbindt hij zelf opnieuw (zelfde id, dus zelfde kleur en voortgang). _Test & instellingen_ toont hoe vaak dat gebeurde.
 
 ## Vaste server op je VPS (alternatief)
 
@@ -437,7 +444,7 @@ Alternatief: deploy de map naar een host die websockets ondersteunt (bv. Render 
 | Van → naar | Bericht | Wat |
 |---|---|---|
 | gsm → projectie | `o {yaw, pitch, h, s}` / `p {x, y, h, s}` | richting; `h: 1` = vinger op het scherm (vasthouden); `s` = volgnummer |
-| server → gsm | `k {s}` | ontvangstbevestiging. De gsm heeft nooit meer dan 4 onbevestigde posities onderweg en slaat de rest over, zodat er op een trage verbinding geen wachtrij (= groeiende vertraging) ontstaat |
+| server → gsm | `k {s}` | ontvangstbevestiging. De gsm stuurt geen nieuwe positie zolang de oudste onbevestigde langer dan ±0,5 s onderweg is (minstens 4, hoogstens 30 tegelijk), zodat er op een trage verbinding geen wachtrij (= groeiende vertraging) ontstaat |
 | gsm → projectie | `tap`, `cal`, `again`, `idle` | tikken, kalibreren (= beginnen), opnieuw spelen, scherm verborgen |
 | projectie → gsm | `st {room, roomName, task, lit, layers, done, …}` | toestand, enkel als er iets veranderd is |
 | projectie → gsm | `say {who, text}` | verteltekst (`verteller`) of Lee (`lee`) |
@@ -483,6 +490,7 @@ Noteer per toestel (merk, model, OS, browser) en per netwerk (wifi / 4G):
 - iOS laat de schermoriëntatie niet vergrendelen vanuit de browser; houd de gsm rechtop.
 - Wie op iOS de toestemming weigert, krijgt de vraag pas opnieuw na het herladen van de pagina (of na het wissen van de site-instellingen).
 - Een quick tunnel is enkel voor testen: de url verandert elke keer. Voor de expo gebruik je een vaste host.
-- Lang op het scherm drukken kan op sommige toestellen een systeemmenu of tekstselectie oproepen. De pagina zet `user-select` en `touch-action` uit, maar test dit op iOS.
+- Gebaren van het **besturingssysteem** zelf kan een webpagina niet tegenhouden: vanaf de rand vegen (terug), de thuisbalk, het meldingencentrum, "Circle to Search" op Android. Hou daarom de belangrijke zones weg van de schermranden (de vlam heeft al marge door de lichtrand).
+- iPhone kent geen volledig scherm voor webpagina's: de adresbalk blijft. Toevoegen aan het beginscherm zou dat oplossen, maar dat is te veel gevraagd van een bezoeker.
 - Geluid op de projectie start pas na een toets of klik (`A`): browsers blokkeren automatisch geluid.
 - De placeholders zijn getekend met canvas: functioneel, niet de eindvisual.

@@ -49,6 +49,16 @@
   #pad { width:100%; height:150px; flex:none; border:1px dashed var(--line); border-radius:24px;
     display:none; align-items:center; justify-content:center; color:var(--muted); touch-action:none; font-size:14px; }
   details { width:100%; text-align:left; font-size:13px; color:var(--muted); }
+  /* Gebaren van de browser uitschakelen (inzoomen, dubbeltik-zoom, vergrootglas, tekstselectie,
+     naar beneden trekken om te herladen). Tijdens het spelen staat de pagina vast; enkel het
+     debugpaneel mag scrollen. */
+  html, body, * { touch-action:manipulation; } /* touch-action erft niet over: daarom op elk element */
+  *, *::before, *::after { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; -webkit-user-drag:none; }
+  input, select { -webkit-user-select:auto; user-select:auto; }
+  body.locked { position:fixed; inset:0; overflow:hidden; touch-action:none; }
+  body.locked .screen.on { overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
+  #flameArea, #pad, #flameArea * { touch-action:none !important; }
+  .inapp { color:#ffb08a; font-size:14px; max-width:30ch; }
   summary { cursor:pointer; padding:6px 0; }
   .dbg { font:12px/1.5 ui-monospace,Menlo,monospace; white-space:pre; color:var(--fg); }
   label { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:6px 0; }
@@ -79,6 +89,7 @@
     <span>Haar oudste herinneringen zijn gemaakt bij kaarslicht. Alleen in dat licht kan je ze terugzien.</span>
   </div>
   <button id="btnStart">Steek een kaars aan</button>
+  <p class="inapp" id="inAppWarn" hidden>Je opent dit in de browser van een app (bv. Google of Instagram). Open de link liefst in Safari of Chrome: daar werken je kaars en de bewegingssensor het best.</p>
   <p class="warn" id="secureWarn" hidden>Deze pagina draait niet via https. Bewegingssensoren werken dan niet.</p>
 </section>
 
@@ -147,7 +158,11 @@ try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("lee-settings") || "
 function saveSettings(){ try { localStorage.setItem("lee-settings", JSON.stringify(S)); } catch {} }
 
 const $ = (id) => document.getElementById(id);
-function show(id){ document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id)); }
+function show(id){
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+  // tijdens het spelen staat de pagina vast (geen scrollen, geen trek-om-te-herladen)
+  document.body.classList.toggle("locked", id === "play" || id === "calibrate");
+}
 if (!window.isSecureContext) $("secureWarn").hidden = false;
 
 // ---------- quaternion-wiskunde ----------
@@ -271,6 +286,7 @@ pad.addEventListener("pointermove", e => {
   lastTouch = { x:e.clientX, y:e.clientY };
 });
 pad.addEventListener("pointerup", () => lastTouch = null);
+pad.addEventListener("touchmove", (e) => e.preventDefault(), { passive:false }); // slepen = richten, niet scrollen
 pad.addEventListener("pointercancel", () => lastTouch = null);
 function setTouch(on){
   usingTouch = on;
@@ -399,30 +415,85 @@ requestAnimationFrame(renderFlame);
 
 // ---------- tikken en vasthouden ----------
 // tik = meteen een tap; zolang je vinger blijft liggen, gaat h:1 mee met elke positie ("vasthouden")
+// Meerdere vingers mogen: je houdt vast zolang er minstens één vinger op de vlam ligt.
+// Aanraken loopt via pointer-events én (als vangnet voor iOS) via touch-events; beide komen samen in down/up.
 let holding = false;
 const area = $("flameArea");
-area.addEventListener("pointerdown", (e) => {
+const fingers = new Set();   // pointerIds of touch-identifiers die nu op de vlam liggen
+function down(key){
+  const first = fingers.size === 0;
+  fingers.add(key);
+  if (!first || holding) return;
   holding = true; area.classList.add("hold");
-  try { area.setPointerCapture(e.pointerId); } catch {}
   send({ t:"tap" }); sendPos(true); buzz(15);
-});
-function release(){ if (!holding) return; holding = false; area.classList.remove("hold"); sendPos(true); }
-area.addEventListener("pointerup", release);
-area.addEventListener("pointercancel", release);
-area.addEventListener("lostpointercapture", release);
-area.addEventListener("contextmenu", (e) => e.preventDefault()); // lang drukken = vasthouden, geen menu
+}
+function up(key){
+  fingers.delete(key);
+  if (fingers.size || !holding) return;
+  holding = false; area.classList.remove("hold"); sendPos(true);
+}
+function releaseAll(){ fingers.clear(); up(null); }
+area.addEventListener("pointerdown", (e) => { try { area.setPointerCapture(e.pointerId); } catch {} down("p" + e.pointerId); });
+area.addEventListener("pointerup", (e) => up("p" + e.pointerId));
+area.addEventListener("pointercancel", (e) => up("p" + e.pointerId));
+area.addEventListener("lostpointercapture", (e) => up("p" + e.pointerId));
+// touch: standaardgedrag van de browser blokkeren (vergrootglas, dubbeltik-zoom, scrollen, "klik" achteraf).
+// Op toestellen zonder pointer-events (oude iOS) doen deze ook het vasthouden zelf.
+const noPointer = !("PointerEvent" in window);
+area.addEventListener("touchstart", (e) => { e.preventDefault(); if (noPointer) for (const t of e.changedTouches) down("t" + t.identifier); }, { passive:false });
+area.addEventListener("touchmove", (e) => e.preventDefault(), { passive:false });
+area.addEventListener("touchend", (e) => { e.preventDefault(); if (noPointer) for (const t of e.changedTouches) up("t" + t.identifier); }, { passive:false });
+area.addEventListener("touchcancel", (e) => { if (noPointer) for (const t of e.changedTouches) up("t" + t.identifier); });
+// app naar de achtergrond of scherm uit: niet blijven "vasthouden"
+addEventListener("blur", releaseAll);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") releaseAll(); });
+
+// ---------- gebaren van de browser tegenhouden ----------
+// iOS negeert user-scalable=no: knijpen om te zoomen blokkeren we met de (Safari-)gesture-events
+// en door elke aanraking met twee of meer vingers niet te laten scrollen of zoomen.
+for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive:false });
+document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive:false });
+document.addEventListener("dblclick", (e) => e.preventDefault(), { passive:false });
+// Safari (iPhone) zoomt bij dubbeltikken ondanks touch-action en user-scalable=no. Wat wel werkt: de tweede tik
+// van een dubbeltik zelf herkennen en zijn standaardgedrag (= zoomen) blokkeren. Tikken op de vlam loopt via
+// pointer-events en blijft dus gewoon tellen, ook snel na elkaar.
+let lastTouchEnd = 0;
+document.addEventListener("touchend", (e) => {
+  const now = Date.now();
+  if (now - lastTouchEnd < 400 && !e.target.closest("input, select")) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive:false });
+document.addEventListener("contextmenu", (e) => { if (!e.target.closest("input, select")) e.preventDefault(); });
+document.addEventListener("selectstart", (e) => { if (!e.target.closest("input, select")) e.preventDefault(); });
+// Android: tijdens het spelen volledig scherm (geen adresbalk, geen trek-om-te-herladen). iPhone kent dit niet.
+function goFullscreen(){
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req || document.fullscreenElement || /iPhone|iPod/.test(navigator.userAgent)) return;
+  try { const r = req.call(el, { navigationUI: "hide" }); if (r && r.catch) r.catch(() => {}); } catch {}
+}
+// browser van een app (Google-app, Instagram, Facebook, …): daar zitten vaak eigen gebaren op lang drukken
+if (/GSA\/|Instagram|FBAN|FBAV|Line\/|Snapchat|; wv\)/.test(navigator.userAgent)) $("inAppWarn").hidden = false;
 
 // ---------- verbinding ----------
 let ws = null, myId = null, myColor = null, myHue = null, rtt = null, retry = 0, connected = false;
+let lastRx = 0, connT = 0, reTimer = null, reconnects = 0;
 try { myId = localStorage.getItem("lee-id"); } catch {}
 function send(m){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 function connect(){
+  clearTimeout(reTimer);
+  // oude verbinding loskoppelen: van een dode verbinding willen we geen late onclose of berichten meer
+  if (ws){ const old = ws; old.onopen = old.onclose = old.onerror = old.onmessage = null; try { old.close(); } catch {} }
   const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
-  ws = new WebSocket(url);
-  ws.onopen = () => { retry = 0; connected = true; seq = 0; acked = 0; ackT = performance.now(); send({ t:"hello", role:"phone", id: myId }); setConn(); };
-  ws.onclose = () => { connected = false; setConn(); setTimeout(connect, Math.min(4000, 300 * 2 ** retry++)); };
-  ws.onerror = () => {};
-  ws.onmessage = (ev) => {
+  const sock = ws = new WebSocket(url);
+  connT = performance.now();
+  sock.onopen = () => {
+    retry = 0; connected = true; seq = 0; acked = 0; sentAt.clear(); lastRx = ackT = performance.now();
+    send({ t:"hello", role:"phone", id: myId }); setConn();
+  };
+  sock.onclose = () => { connected = false; setConn(); clearTimeout(reTimer); reTimer = setTimeout(connect, Math.min(4000, 300 * 2 ** retry++)); };
+  sock.onerror = () => {};
+  sock.onmessage = (ev) => {
+    lastRx = performance.now();
     const m = JSON.parse(ev.data);
     if (m.t === "welcome"){
       myId = m.id; myColor = m.color; myHue = m.hue;
@@ -435,7 +506,7 @@ function connect(){
     }
     if (m.t === "full"){ $("fullText").textContent = `Er branden al ${m.max} kaarsen in Lee's herinnering. Probeer het zo meteen opnieuw.`; show("full"); }
     if (m.t === "pong") rtt = Math.round(performance.now() - m.c);
-    if (m.t === "k"){ ackSupported = true; if (m.s > acked){ acked = m.s; ackT = performance.now(); } }
+    if (m.t === "k") onAck(m.s);
     if (m.t === "st") onSt(m);
     if (m.t === "say") onSay(m);
     if (m.t === "hint") game.hint = m.v;
@@ -445,17 +516,42 @@ function connect(){
 function setConn(){ $("conn").textContent = connected ? (myId ? myId : "verbonden") : "verbinding weg…"; }
 
 // ~30 posities per seconde versturen (met h = vinger op het scherm)
-// Trage verbinding? Dan geen wachtrij opbouwen: de server bevestigt elke positie (k), en zolang er al
-// MAX_INFLIGHT onbevestigd onderweg zijn, slaan we posities over. Enkel de nieuwste positie telt.
-const MAX_INFLIGHT = 4;
-let seq = 0, acked = 0, ackT = 0, skipCount = 0, skipHz = 0, ackSupported = false; // oude server zonder k: niet wachten
+// Trage verbinding? Dan geen wachtrij opbouwen: de server bevestigt elke positie (k). Zolang de oudste
+// onbevestigde positie niet langer dan MAX_AGE onderweg is (of de kaal gemeten ping + speling, als die hoger is),
+// mag er een nieuwe bij. Gewone vertraging (verre server, tunnel, 4G) remt dus niet; een lijn die de posities
+// niet meer kan slikken wel, en dan loopt de lamp hoogstens ±MAX_AGE achter. Enkel de nieuwste positie telt.
+const MIN_INFLIGHT = 4;    // zoveel mag altijd
+const MAX_INFLIGHT = 30;   // ±1 s aan posities: harde bovengrens
+const MAX_AGE = 500;       // ms: zo lang mag de oudste positie onderweg zijn (= maximale extra vertraging)
+const RTT_SLACK = 150;     // ms speling boven de kale ping, voor lijnen waar de ping zelf al boven MAX_AGE zit
+const sentAt = new Map();  // volgnummer -> verzendtijd
+let seq = 0, acked = 0, ackT = 0, skipCount = 0, skipHz = 0;
+// kaalste ping van de laatste 10 à 20 s (zonder wachtrij): twee emmers van 10 s
+let rttMin = Infinity, rttMinPrev = Infinity, rttMinT = 0;
+const baseRtt = () => Math.min(rttMin, rttMinPrev);
+function onAck(s){
+  if (!(s > acked)) return;
+  const now = performance.now(), t = sentAt.get(s);
+  if (t != null){
+    if (now - rttMinT > 10000){ rttMinPrev = rttMin; rttMin = Infinity; rttMinT = now; }
+    rttMin = Math.min(rttMin, now - t);
+  }
+  for (let k = acked + 1; k <= s; k++) sentAt.delete(k);
+  acked = s; ackT = now;
+}
 function sendPos(force){
   if (!connected || !ws) return;
-  const now = performance.now();
-  // geen bevestiging binnen 2 s (bv. oude server zonder k)? dan niet blijven wachten
-  if (ackSupported && seq - acked >= MAX_INFLIGHT && now - ackT < 2000 && !force){ skipCount++; return; }
+  const now = performance.now(), inflight = seq - acked;
+  if (!force && inflight >= MIN_INFLIGHT){
+    const oldest = sentAt.get(acked + 1), base = baseRtt();
+    const maxAge = Math.max(MAX_AGE, Number.isFinite(base) ? base + RTT_SLACK : 0);
+    const full = inflight >= MAX_INFLIGHT || oldest == null || now - oldest > maxAge;
+    // geen bevestiging binnen 2 s (bv. oude server zonder k)? dan niet blijven wachten
+    if (full && now - ackT < 2000){ skipCount++; return; }
+  }
   if (ws.bufferedAmount > 2048 && !force){ skipCount++; return; }
   const h = holding ? 1 : 0, s = ++seq;
+  sentAt.set(s, now);
   if (seq - acked > MAX_INFLIGHT) ackT = now; // wachten verlopen: opnieuw beginnen tellen
   if (S.ray && !usingTouch) send({ t:"o", yaw: +ang.yaw.toFixed(1), pitch: +ang.pitch.toFixed(1), h, s });
   else send({ t:"p", x: +pos.x.toFixed(3), y: +pos.y.toFixed(3), h, s });
@@ -466,7 +562,27 @@ setInterval(() => {
   if (!$("play").classList.contains("on")) return;
   sendPos();
 }, 33);
-setInterval(() => send({ t:"ping", c: performance.now() }), 2000);
+
+// ---------- waakhond: dode verbinding herkennen ----------
+// Bij een wissel wifi ↔ 4G, een scherm dat even uit ging (iOS) of een tunnel die hapert, kan de verbinding
+// half-open blijven: de browser denkt dat ze open is, maar er komt niets meer door en onclose komt pas na minuten.
+// De server antwoordt op elke ping en bevestigt elke positie. Komt er DEAD_MS lang niets binnen: opnieuw verbinden.
+const DEAD_MS = 3500, CONNECT_MS = 6000;
+function watchdog(){
+  if (!ws || document.visibilityState !== "visible") return;
+  const now = performance.now();
+  if (connected && now - lastRx > DEAD_MS){ reconnects++; connected = false; setConn(); connect(); }
+  else if (!connected && ws.readyState === 0 && now - connT > CONNECT_MS){ reconnects++; connect(); }
+}
+setInterval(() => { send({ t:"ping", c: performance.now() }); watchdog(); }, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !ws) return;
+  // terug uit de achtergrond: meteen polsen, en na hoogstens 2 s zonder antwoord opnieuw verbinden
+  const now = performance.now();
+  lastRx = Math.max(lastRx, now - DEAD_MS + 2000);
+  if (ws.readyState === 1) send({ t:"ping", c: now });
+  else if (ws.readyState >= 2){ clearTimeout(reTimer); connect(); }
+});
 setInterval(() => { evHz = evCount; evCount = 0; sentHz = sentCount; sentCount = 0; skipHz = skipCount; skipCount = 0; }, 1000);
 
 // ---------- debugweergave ----------
@@ -484,7 +600,8 @@ function renderDebug(){
       `vlam  ${game.lit ? "brandt" : "UIT"}  lagen ${game.layers.join("+") || "–"}  trillen ${game.hint}\n` +
       `trackingkleur ${myHue == null ? "–" : myHue + "°"}\n` +
       `sensor ${evHz} Hz   verzonden ${sentHz} Hz   overgeslagen ${skipHz}/s (trage verbinding)\n` +
-      `ping naar server ${rtt == null ? "–" : rtt + " ms"}\n` +
+      `ping naar server ${rtt == null ? "–" : rtt + " ms"}   kaal ${Number.isFinite(baseRtt()) ? Math.round(baseRtt()) + " ms" : "–"}   onderweg ${seq - acked}\n` +
+      `opnieuw verbonden (dode lijn) ${reconnects}×\n` +
       `scherm ${screenAngle()}°   wake lock ${wakeLock && !wakeLock.released ? "aan" : "uit"}`;
   }
   requestAnimationFrame(renderDebug);
@@ -524,6 +641,7 @@ updateCalText();
 // ---------- flow ----------
 function startPlay(){ show("play"); sizeFlame(); }
 $("btnStart").onclick = async () => {
+  goFullscreen(); // moet vanuit een tik gebeuren
   let granted = true;
   try {
     // iOS: toestemming moet vanuit een tik gevraagd worden
