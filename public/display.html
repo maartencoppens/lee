@@ -330,6 +330,21 @@ function drawDynamic(now){
   inShard(ctx, SHARDS.toren, (g, w, h) => {
     const s = SHARDS.toren, T = Wd.toren, b = R.toren.bell, rp = R.toren.rope, web = R.toren.web;
     const ringA = (now - T.ringT) / 3000, swing = ringA >= 0 && ringA < 1 ? Math.sin(ringA * 18) * 0.35 * (1 - ringA) : 0;
+    const real = hasImage(s);
+    if (real && ringA >= 0 && ringA < 1){
+      // geschilderde klok: de hele toren trilt mee, licht golft over het brons, stof valt van de balken
+      const k = (1 - ringA), dx = Math.sin(now / 21) * w * 0.006 * k, dy = Math.cos(now / 27) * w * 0.004 * k;
+      g.drawImage(s.bg, dx, dy, w, h);
+      const pulse = Math.max(0, Math.sin(ringA * 18)) * k;
+      const bg2 = g.createRadialGradient(U(s,b.u), V(s,b.v), 0, U(s,b.u), V(s,b.v), w*0.3);
+      bg2.addColorStop(0, `rgba(255,200,120,${0.35*pulse})`); bg2.addColorStop(1, "rgba(255,200,120,0)");
+      g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = bg2; g.fillRect(0, 0, w, h * 0.6); g.restore();
+      for (let k2 = 0; k2 < 30; k2++){
+        const x = ((k2 * 73) % 100) / 100 * w, y = (((k2 * 37) % 100) / 100 * 0.3 + ringA * (0.5 + (k2 % 5) * 0.1)) * h;
+        g.fillStyle = `rgba(210,200,185,${0.5*k})`; g.fillRect(x, y, 2, 2);
+      }
+    }
+    if (!real){
     g.save(); g.translate(U(s,b.u), V(s,b.v) - w*0.12); g.rotate(swing);
     const bg = g.createLinearGradient(-w*0.15, 0, w*0.15, 0); bg.addColorStop(0, "#5a4220"); bg.addColorStop(0.5, "#b08a46"); bg.addColorStop(1, "#4a3418");
     // klok: ronde kroon, uitlopende flanken en een dikke rand onderaan
@@ -346,9 +361,10 @@ function drawDynamic(now){
     let pull = 0; for (const q of game.players.values()) if (game.roomOf(q) === "toren" && q.grab) pull = Math.max(pull, q.progress);
     g.strokeStyle = "#a88a5a"; g.lineWidth = w*0.018;
     g.beginPath(); g.moveTo(U(s,b.u), V(s,b.v) + w*0.07); g.quadraticCurveTo(U(s,rp.u) + swing*w*0.2, V(s,rp.v), U(s,rp.u), V(s, 0.88 + pull*0.08)); g.stroke();
+    }
     // spinnenweb (verdwijnt als het weggebrand is)
     if (T.webGoneUntil <= game.now()){
-      const burn = T.webBurn, cx = U(s,web.u), cy = V(s,web.v), r = w*0.2;
+      const burn = T.webBurn, cx = U(s,web.u), cy = V(s,web.v), r = real ? w*(web.r + 0.03) : w*0.2;
       g.strokeStyle = `rgba(220,220,230,${0.55 * (1 - burn)})`; g.lineWidth = 1.2;
       for (let k = 0; k < 8; k++){ const a = k / 8 * Math.PI * 2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a)*r, cy + Math.sin(a)*r); g.stroke(); }
       for (let rr = 1; rr <= 4; rr++){ g.beginPath(); for (let k = 0; k <= 8; k++){ const a = k / 8 * Math.PI * 2, x = cx + Math.cos(a)*r*rr/4, y = cy + Math.sin(a)*r*rr/4; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
@@ -644,6 +660,7 @@ function drawFrame(now){
   { const gl = LR.gang.godslamp, [x, y] = shardPt(sGang, gl.u, gl.v); hole(x, y, sGang.w*(hasImage(sGang) ? 0.14 : 0.22), 0.75); }
   LR.gang.candles.forEach((c, i) => { if (Wd.gang.candles[i].litUntil > gnow){ const k = c.wick || c, [x, y] = shardPt(sGang, k.u, k.v); hole(x, y, sGang.w*0.32*(0.55 + 0.45*(c.s || 1)), 0.85); } });
   LR.kapel.altar.forEach((c, i) => { if (Wd.kapel.altar[i].litUntil > gnow){ const [x, y] = shardPt(SHARDS.kapel, c.u, c.v); hole(x, y, SHARDS.kapel.w*0.25, 0.8); } });
+  { const ra = (now - (lastSound.klok || -1e9)) / 3000; if (ra >= 0 && ra < 1){ const b = LR.toren.bell, [x, y] = shardPt(SHARDS.toren, b.u, b.v); hole(x, y, SHARDS.toren.w*0.45, 0.8*(1 - ra)); } }
   if (Wd.slaapzaal.shutterUntil > gnow){ const w = LR.slaapzaal.window, [x, y] = shardPt(SHARDS.slaapzaal, w.u, w.v + 0.2); hole(x, y, SHARDS.slaapzaal.w*0.7, 0.9); }
   for (const L of lamps){
     const gp = game.players.get(L.id), lit = !gp || gp.lit;

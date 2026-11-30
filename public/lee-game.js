@@ -58,10 +58,11 @@
         { u: 0.895, v: 0.455, r: 0.08, wick: { u: 0.895, v: 0.430 }, s: 1 },     // rechts vooraan, naast de deur
       ],
     },
+    // Afgestemd op public/shards/toren.jpg: de klok hangt bovenaan in het midden, het touw loopt recht naar beneden.
     toren: {
-      bell: { u: 0.5, v: 0.17, r: 0.16 },
-      web: { u: 0.5, v: 0.42, r: 0.17 },
-      rope: { u: 0.5, v: 0.62, r: 0.12 },
+      bell: { u: 0.568, v: 0.267, r: 0.17 },
+      web: { u: 0.574, v: 0.47, r: 0.13 },    // het spel tekent het web rond het touw, net onder de klok
+      rope: { u: 0.574, v: 0.64, r: 0.10 },   // hier neem je het touw vast; trekken tot ±v 0,82
     },
     slaapzaal: {
       window: { u: 0.6, v: 0.36, r: 0.24 },
