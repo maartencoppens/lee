@@ -121,6 +121,8 @@ Zet een afbeelding per kamer in `public/shards/` met de naam van de kamer: `gang
 
 **Slaapzaal:** twee beelden van dezelfde kamer: `slaapzaal.jpg` (nacht, luiken dicht, met een klein zwart haakje als grendel op de rechterluik) en `slaapzaal-open.jpg` (ochtend, luiken open, gordijn waait binnen). Ze moeten precies op elkaar liggen. Als je de grendel lostikt, glinstert en rammelt hij even. Tijdens het opzij duwen schemert het ochtendbeeld al een beetje door; zijn de luiken open, dan vloeit de hele kamer in ±1,5 s over van nacht naar ochtend en dwarrelt er stof in het licht. Vallen de luiken weer dicht, dan vloeit ze langzaam terug.
 
+**Kapel:** `kapel.jpg` (spitsboograam met kleurloos grijs glas boven een altaar met drie kaarsen). Het raam heeft 21 stukjes glas: twee bogen met elk 2 × 4 ruitjes en 2 puntige stukken bovenaan, plus de ruit helemaal bovenaan. Hun hoekpunten staan in `ROOMS.kapel.panes`, en het aantal bezoekers dat het raam vult (`CFG.panes`) volgt daaruit. Elke bezoeker die klaar is, kleurt één stukje (van onder naar boven, de ruit als laatste). De kleur ligt als tint over het geschilderde glas, zodat het lood en de textuur zichtbaar blijven. Wie in de kapel stilhoudt, ziet zijn eigen stukje al oplichten. De vlammen van de altaarkaarsen komen op de geschilderde lonten. Een nieuw kapelbeeld met een ander raam? Dan moet je `ROOMS.kapel.panes` opnieuw opmeten.
+
 De oude scherven (`shard1-3.jpg`) staan er nog, maar worden niet meer gebruikt: er zitten moderne voorwerpen in geschilderd van het vorige concept.
 
 ## Lamp, waaier en bel (fx-brug)

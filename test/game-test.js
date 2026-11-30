@@ -160,6 +160,15 @@ test("slaapzaal: geschilderde grendel ligt op het raam en het duwen past in de s
   assert.strictEqual(S.p("p1").grendel, true, "raak = grendel los");
 });
 
+test("kapel: elk geschilderd stukje glas telt, en de altaarkaarsen zijn apart aan te steken", () => {
+  const K = ROOMS.kapel;
+  assert.strictEqual(CFG.panes, K.panes.length, "één bezoeker per stukje glas");
+  for (const pts of K.panes) for (const [u, v] of pts) assert.ok(u > 0.3 && u < 0.7 && v > 0.1 && v < 0.6, `stukje glas ligt in het raam (${u}, ${v})`);
+  const S = sim(); S.g.join("p1"); S.g.start("p1");
+  K.altar.forEach((c, i) => { S.aim("p1", "kapel", c.u, c.v); S.step(); S.tap("p1"); S.step();
+    assert.deepStrictEqual(S.g.world.kapel.altar.map((a) => a.litUntil > S.g.now()), K.altar.map((_, j) => j <= i), `kaars ${i + 1} apart aangestoken`); });
+});
+
 test("kapel: stilhouden op het glasraam; bewegen telt niet; samen gaat sneller", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1");
   for (const f of [playGang, playToren, playSlaap]) f(S, "p1");

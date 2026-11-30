@@ -42,7 +42,7 @@
     endDelayMs: 6000,       // na de schakelaar: zo lang tot je eindscherm
     restAfterMs: 20000,     // geen spelers meer: na zoveel tijd valt Lee in slaap
     hintEveryMs: 120,       // trilsignaal naar de gsm hoogstens zo vaak
-    panes: 24,              // aantal stukjes in het glasraam van de kapel
+    panes: 21,              // aantal stukjes in het glasraam (= ROOMS.kapel.panes.length, wordt onderaan gezet)
   };
 
   // Plaats van alles in de scherven (u, v) en de straal (r, in scherfbreedte).
@@ -69,9 +69,39 @@
       window: { u: 0.68, v: 0.36, r: 0.18 },   // raam in de achterwand
       grendel: { u: 0.715, v: 0.425, r: 0.06 }, // klein zwart haakje op de rechterluik
     },
+    // Afgestemd op public/shards/kapel.jpg: spitsboograam met kleurloos glas boven een altaar met drie kaarsen.
     kapel: {
-      glass: { u: 0.5, v: 0.33, r: 0.2 },
-      altar: [ { u: 0.28, v: 0.8, r: 0.08 }, { u: 0.5, v: 0.77, r: 0.08 }, { u: 0.72, v: 0.8, r: 0.08 } ],
+      glass: { u: 0.503, v: 0.36, r: 0.17 },   // hier hou je je vlam stil
+      altar: [
+        { u: 0.392, v: 0.65, r: 0.05, wick: { u: 0.392, v: 0.607 } },
+        { u: 0.5, v: 0.65, r: 0.05, wick: { u: 0.5, v: 0.605 } },
+        { u: 0.610, v: 0.65, r: 0.05, wick: { u: 0.610, v: 0.607 } },
+      ],
+      // de stukjes glas die de kleur van een bezoeker krijgen (u,v-hoekpunten), in de volgorde waarin ze vollopen:
+      // van onder naar boven, de puntjes van de bogen daarna en de ruit helemaal bovenaan als laatste
+      panes: [
+        [[0.377, 0.472], [0.434, 0.472], [0.434, 0.531], [0.377, 0.531]],
+        [[0.434, 0.472], [0.49, 0.472], [0.49, 0.531], [0.434, 0.531]],
+        [[0.514, 0.472], [0.571, 0.472], [0.571, 0.531], [0.514, 0.531]],
+        [[0.571, 0.472], [0.627, 0.472], [0.627, 0.531], [0.571, 0.531]],
+        [[0.377, 0.414], [0.434, 0.414], [0.434, 0.472], [0.377, 0.472]],
+        [[0.434, 0.414], [0.49, 0.414], [0.49, 0.472], [0.434, 0.472]],
+        [[0.514, 0.414], [0.571, 0.414], [0.571, 0.472], [0.514, 0.472]],
+        [[0.571, 0.414], [0.627, 0.414], [0.627, 0.472], [0.571, 0.472]],
+        [[0.377, 0.356], [0.434, 0.356], [0.434, 0.414], [0.377, 0.414]],
+        [[0.434, 0.356], [0.49, 0.356], [0.49, 0.414], [0.434, 0.414]],
+        [[0.514, 0.356], [0.571, 0.356], [0.571, 0.414], [0.514, 0.414]],
+        [[0.571, 0.356], [0.627, 0.356], [0.627, 0.414], [0.571, 0.414]],
+        [[0.377, 0.297], [0.434, 0.297], [0.434, 0.356], [0.377, 0.356]],
+        [[0.434, 0.297], [0.49, 0.297], [0.49, 0.356], [0.434, 0.356]],
+        [[0.514, 0.297], [0.571, 0.297], [0.571, 0.356], [0.514, 0.356]],
+        [[0.571, 0.297], [0.627, 0.297], [0.627, 0.356], [0.571, 0.356]],
+        [[0.377, 0.297], [0.378, 0.256], [0.392, 0.223], [0.412, 0.202], [0.434, 0.191], [0.434, 0.297]],
+        [[0.434, 0.191], [0.457, 0.202], [0.478, 0.223], [0.489, 0.256], [0.49, 0.297], [0.434, 0.297]],
+        [[0.514, 0.297], [0.515, 0.256], [0.529, 0.223], [0.549, 0.202], [0.571, 0.191], [0.571, 0.297]],
+        [[0.571, 0.191], [0.594, 0.202], [0.615, 0.223], [0.626, 0.256], [0.627, 0.297], [0.571, 0.297]],
+        [[0.501, 0.156], [0.548, 0.173], [0.53, 0.206], [0.501, 0.239], [0.472, 0.206], [0.453, 0.173]]
+      ],
     },
     poort: {
       doors: { u: 0.5, v: 0.56, r: 0.3 },
@@ -435,6 +465,7 @@
     return api;
   }
 
+  CFG.panes = ROOMS.kapel.panes.length; // elk geschilderd stukje glas = één bezoeker
   const LeeGame = { create, CFG, ROOMS, ORDER, WALL, TEXT, NAMES, LAYER_OF };
   if (typeof module === "object" && module.exports) module.exports = LeeGame;
   else root.LeeGame = LeeGame;

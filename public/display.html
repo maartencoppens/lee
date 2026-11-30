@@ -427,7 +427,24 @@ function drawDynamic(now){
   });
   // kapel: glasraam met de kleuren van alle bezoekers + altaarkaarsen
   inShard(ctx, SHARDS.kapel, (g, w, h) => {
-    const s = SHARDS.kapel, gl = R.kapel.glass, cx = U(s,gl.u), cy = V(s,gl.v), rw = w*0.21, rh = h*0.2;
+    const s = SHARDS.kapel;
+    if (hasImage(s)){
+      // geschilderd raam: elk stukje glas krijgt de kleur van een bezoeker (tint over het glas, lood blijft zichtbaar)
+      const poly = (pts) => { g.beginPath(); pts.forEach(([u, v], k) => k ? g.lineTo(U(s,u), V(s,v)) : g.moveTo(U(s,u), V(s,v))); g.closePath(); };
+      const P = R.kapel.panes, glow = 0.85 + 0.15 * Math.sin(now / 900);
+      g.save();
+      P.forEach((pts, i) => { const col = Wd.panes[i]; if (!col) return; poly(pts); g.globalCompositeOperation = "multiply"; g.fillStyle = col; g.fill(); g.globalCompositeOperation = "lighter"; g.fillStyle = hexA(col, 0.22 * glow); g.fill(); });
+      // wie stilhoudt, ziet zijn eigen stukje al oplichten
+      let best = null; for (const q of game.players.values()) if (game.roomOf(q) === "kapel" && q.progress > 0 && (!best || q.progress > best.progress)) best = q;
+      if (best){
+        const i = Wd.panes.length < P.length ? Wd.panes.length : (Wd.panesWrap || 0) % P.length;
+        poly(P[i]); g.globalCompositeOperation = "lighter"; g.fillStyle = hexA(best.color || "#ffcf8a", 0.6 * best.progress * glow); g.fill();
+      }
+      g.restore();
+      R.kapel.altar.forEach((c, i) => { if (Wd.kapel.altar[i].litUntil > game.now()){ const k = c.wick || c; flameGlyph(g, U(s,k.u), V(s,k.v), w*0.035, now, { color:"#ffb347" }); } });
+      return;
+    }
+    const gl = R.kapel.glass, cx = U(s,gl.u), cy = V(s,gl.v), rw = w*0.21, rh = h*0.2;
     const n = game.cfg.panes, cols = 4, rows = Math.ceil(n / cols);
     g.save(); g.beginPath(); g.moveTo(cx - rw, cy + rh); g.lineTo(cx - rw, cy - rh*0.4); g.quadraticCurveTo(cx, cy - rh*1.6, cx + rw, cy - rh*0.4); g.lineTo(cx + rw, cy + rh); g.closePath(); g.clip();
     for (let i = 0; i < n; i++){
@@ -683,7 +700,10 @@ function drawFrame(now){
   const sGang = SHARDS.gang, LR = LG.ROOMS;
   { const gl = LR.gang.godslamp, [x, y] = shardPt(sGang, gl.u, gl.v); hole(x, y, sGang.w*(hasImage(sGang) ? 0.14 : 0.22), 0.75); }
   LR.gang.candles.forEach((c, i) => { if (Wd.gang.candles[i].litUntil > gnow){ const k = c.wick || c, [x, y] = shardPt(sGang, k.u, k.v); hole(x, y, sGang.w*0.32*(0.55 + 0.45*(c.s || 1)), 0.85); } });
-  LR.kapel.altar.forEach((c, i) => { if (Wd.kapel.altar[i].litUntil > gnow){ const [x, y] = shardPt(SHARDS.kapel, c.u, c.v); hole(x, y, SHARDS.kapel.w*0.25, 0.8); } });
+  LR.kapel.altar.forEach((c, i) => { if (Wd.kapel.altar[i].litUntil > gnow){ const k = c.wick || c, [x, y] = shardPt(SHARDS.kapel, k.u, k.v); hole(x, y, SHARDS.kapel.w*(c.wick ? 0.2 : 0.25), 0.8); } });
+  { // gekleurde stukjes glas schijnen een beetje door de duisternis
+    const sK = SHARDS.kapel; if (hasImage(sK)) LR.kapel.panes.forEach((pts, i) => { if (!Wd.panes[i]) return;
+      const u = pts.reduce((a, q) => a + q[0], 0) / pts.length, v = pts.reduce((a, q) => a + q[1], 0) / pts.length, [x, y] = shardPt(sK, u, v); hole(x, y, sK.w*0.09, 0.55); }); }
   { const ra = (now - (lastSound.klok || -1e9)) / 3000; if (ra >= 0 && ra < 1){ const b = LR.toren.bell, [x, y] = shardPt(SHARDS.toren, b.u, b.v); hole(x, y, SHARDS.toren.w*0.45, 0.8*(1 - ra)); } }
   { // ochtendlicht door het open raam; met beelden zakt het mee met het overvloeien
     const sS = SHARDS.slaapzaal, a = hasImage(sS) ? (anim.slaapA || 0) : (Wd.slaapzaal.shutterUntil > gnow ? 1 : 0);
