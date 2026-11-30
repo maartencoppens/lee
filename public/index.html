@@ -414,15 +414,24 @@ area.addEventListener("contextmenu", (e) => e.preventDefault()); // lang drukken
 
 // ---------- verbinding ----------
 let ws = null, myId = null, myColor = null, myHue = null, rtt = null, retry = 0, connected = false;
+let lastRx = 0, connT = 0, reTimer = null, reconnects = 0;
 try { myId = localStorage.getItem("lee-id"); } catch {}
 function send(m){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 function connect(){
+  clearTimeout(reTimer);
+  // oude verbinding loskoppelen: van een dode verbinding willen we geen late onclose of berichten meer
+  if (ws){ const old = ws; old.onopen = old.onclose = old.onerror = old.onmessage = null; try { old.close(); } catch {} }
   const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
-  ws = new WebSocket(url);
-  ws.onopen = () => { retry = 0; connected = true; seq = 0; acked = 0; ackT = performance.now(); send({ t:"hello", role:"phone", id: myId }); setConn(); };
-  ws.onclose = () => { connected = false; setConn(); setTimeout(connect, Math.min(4000, 300 * 2 ** retry++)); };
-  ws.onerror = () => {};
-  ws.onmessage = (ev) => {
+  const sock = ws = new WebSocket(url);
+  connT = performance.now();
+  sock.onopen = () => {
+    retry = 0; connected = true; seq = 0; acked = 0; sentAt.clear(); lastRx = ackT = performance.now();
+    send({ t:"hello", role:"phone", id: myId }); setConn();
+  };
+  sock.onclose = () => { connected = false; setConn(); clearTimeout(reTimer); reTimer = setTimeout(connect, Math.min(4000, 300 * 2 ** retry++)); };
+  sock.onerror = () => {};
+  sock.onmessage = (ev) => {
+    lastRx = performance.now();
     const m = JSON.parse(ev.data);
     if (m.t === "welcome"){
       myId = m.id; myColor = m.color; myHue = m.hue;
@@ -435,7 +444,7 @@ function connect(){
     }
     if (m.t === "full"){ $("fullText").textContent = `Er branden al ${m.max} kaarsen in Lee's herinnering. Probeer het zo meteen opnieuw.`; show("full"); }
     if (m.t === "pong") rtt = Math.round(performance.now() - m.c);
-    if (m.t === "k"){ if (m.s > acked){ acked = m.s; ackT = performance.now(); } }
+    if (m.t === "k") onAck(m.s);
     if (m.t === "st") onSt(m);
     if (m.t === "say") onSay(m);
     if (m.t === "hint") game.hint = m.v;
@@ -445,17 +454,42 @@ function connect(){
 function setConn(){ $("conn").textContent = connected ? (myId ? myId : "verbonden") : "verbinding weg…"; }
 
 // ~30 posities per seconde versturen (met h = vinger op het scherm)
-// Trage verbinding? Dan geen wachtrij opbouwen: de server bevestigt elke positie (k), en zolang er al
-// MAX_INFLIGHT onbevestigd onderweg zijn, slaan we posities over. Enkel de nieuwste positie telt.
-const MAX_INFLIGHT = 4;
+// Trage verbinding? Dan geen wachtrij opbouwen: de server bevestigt elke positie (k). Zolang de oudste
+// onbevestigde positie niet langer dan MAX_AGE onderweg is (of de kaal gemeten ping + speling, als die hoger is),
+// mag er een nieuwe bij. Gewone vertraging (verre server, tunnel, 4G) remt dus niet; een lijn die de posities
+// niet meer kan slikken wel, en dan loopt de lamp hoogstens ±MAX_AGE achter. Enkel de nieuwste positie telt.
+const MIN_INFLIGHT = 4;    // zoveel mag altijd
+const MAX_INFLIGHT = 30;   // ±1 s aan posities: harde bovengrens
+const MAX_AGE = 500;       // ms: zo lang mag de oudste positie onderweg zijn (= maximale extra vertraging)
+const RTT_SLACK = 150;     // ms speling boven de kale ping, voor lijnen waar de ping zelf al boven MAX_AGE zit
+const sentAt = new Map();  // volgnummer -> verzendtijd
 let seq = 0, acked = 0, ackT = 0, skipCount = 0, skipHz = 0;
+// kaalste ping van de laatste 10 à 20 s (zonder wachtrij): twee emmers van 10 s
+let rttMin = Infinity, rttMinPrev = Infinity, rttMinT = 0;
+const baseRtt = () => Math.min(rttMin, rttMinPrev);
+function onAck(s){
+  if (!(s > acked)) return;
+  const now = performance.now(), t = sentAt.get(s);
+  if (t != null){
+    if (now - rttMinT > 10000){ rttMinPrev = rttMin; rttMin = Infinity; rttMinT = now; }
+    rttMin = Math.min(rttMin, now - t);
+  }
+  for (let k = acked + 1; k <= s; k++) sentAt.delete(k);
+  acked = s; ackT = now;
+}
 function sendPos(force){
   if (!connected || !ws) return;
-  const now = performance.now();
-  // geen bevestiging binnen 2 s (bv. oude server zonder k)? dan niet blijven wachten
-  if (seq - acked >= MAX_INFLIGHT && now - ackT < 2000 && !force){ skipCount++; return; }
+  const now = performance.now(), inflight = seq - acked;
+  if (!force && inflight >= MIN_INFLIGHT){
+    const oldest = sentAt.get(acked + 1), base = baseRtt();
+    const maxAge = Math.max(MAX_AGE, Number.isFinite(base) ? base + RTT_SLACK : 0);
+    const full = inflight >= MAX_INFLIGHT || oldest == null || now - oldest > maxAge;
+    // geen bevestiging binnen 2 s (bv. oude server zonder k)? dan niet blijven wachten
+    if (full && now - ackT < 2000){ skipCount++; return; }
+  }
   if (ws.bufferedAmount > 2048 && !force){ skipCount++; return; }
   const h = holding ? 1 : 0, s = ++seq;
+  sentAt.set(s, now);
   if (seq - acked > MAX_INFLIGHT) ackT = now; // wachten verlopen: opnieuw beginnen tellen
   if (S.ray && !usingTouch) send({ t:"o", yaw: +ang.yaw.toFixed(1), pitch: +ang.pitch.toFixed(1), h, s });
   else send({ t:"p", x: +pos.x.toFixed(3), y: +pos.y.toFixed(3), h, s });
@@ -466,7 +500,27 @@ setInterval(() => {
   if (!$("play").classList.contains("on")) return;
   sendPos();
 }, 33);
-setInterval(() => send({ t:"ping", c: performance.now() }), 2000);
+
+// ---------- waakhond: dode verbinding herkennen ----------
+// Bij een wissel wifi ↔ 4G, een scherm dat even uit ging (iOS) of een tunnel die hapert, kan de verbinding
+// half-open blijven: de browser denkt dat ze open is, maar er komt niets meer door en onclose komt pas na minuten.
+// De server antwoordt op elke ping en bevestigt elke positie. Komt er DEAD_MS lang niets binnen: opnieuw verbinden.
+const DEAD_MS = 3500, CONNECT_MS = 6000;
+function watchdog(){
+  if (!ws || document.visibilityState !== "visible") return;
+  const now = performance.now();
+  if (connected && now - lastRx > DEAD_MS){ reconnects++; connected = false; setConn(); connect(); }
+  else if (!connected && ws.readyState === 0 && now - connT > CONNECT_MS){ reconnects++; connect(); }
+}
+setInterval(() => { send({ t:"ping", c: performance.now() }); watchdog(); }, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !ws) return;
+  // terug uit de achtergrond: meteen polsen, en na hoogstens 2 s zonder antwoord opnieuw verbinden
+  const now = performance.now();
+  lastRx = Math.max(lastRx, now - DEAD_MS + 2000);
+  if (ws.readyState === 1) send({ t:"ping", c: now });
+  else if (ws.readyState >= 2){ clearTimeout(reTimer); connect(); }
+});
 setInterval(() => { evHz = evCount; evCount = 0; sentHz = sentCount; sentCount = 0; skipHz = skipCount; skipCount = 0; }, 1000);
 
 // ---------- debugweergave ----------
@@ -484,7 +538,8 @@ function renderDebug(){
       `vlam  ${game.lit ? "brandt" : "UIT"}  lagen ${game.layers.join("+") || "–"}  trillen ${game.hint}\n` +
       `trackingkleur ${myHue == null ? "–" : myHue + "°"}\n` +
       `sensor ${evHz} Hz   verzonden ${sentHz} Hz   overgeslagen ${skipHz}/s (trage verbinding)\n` +
-      `ping naar server ${rtt == null ? "–" : rtt + " ms"}\n` +
+      `ping naar server ${rtt == null ? "–" : rtt + " ms"}   kaal ${Number.isFinite(baseRtt()) ? Math.round(baseRtt()) + " ms" : "–"}   onderweg ${seq - acked}\n` +
+      `opnieuw verbonden (dode lijn) ${reconnects}×\n` +
       `scherm ${screenAngle()}°   wake lock ${wakeLock && !wakeLock.released ? "aan" : "uit"}`;
   }
   requestAnimationFrame(renderDebug);
