@@ -123,6 +123,10 @@ Zet een afbeelding per kamer in `public/shards/` met de naam van de kamer: `gang
 
 **Kapel:** `kapel.jpg` (spitsboograam met kleurloos grijs glas boven een altaar met drie kaarsen). Het raam heeft 21 stukjes glas: twee bogen met elk 2 × 4 ruitjes en 2 puntige stukken bovenaan, plus de ruit helemaal bovenaan. Hun hoekpunten staan in `ROOMS.kapel.panes`, en het aantal bezoekers dat het raam vult (`CFG.panes`) volgt daaruit. Elke bezoeker die klaar is, kleurt één stukje (van onder naar boven, de ruit als laatste). De kleur ligt als tint over het geschilderde glas, zodat het lood en de textuur zichtbaar blijven. Wie in de kapel stilhoudt, ziet zijn eigen stukje al oplichten. De vlammen van de altaarkaarsen komen op de geschilderde lonten. Een nieuw kapelbeeld met een ander raam? Dan moet je `ROOMS.kapel.panes` opnieuw opmeten.
 
+**Poort:** drie beelden van exact dezelfde plek: `poort.jpg` (oude poort, dicht, met een kier licht), `poort-open.jpg` (deuren open, daarachter een donker klaslokaal van vandaag, met een witte schakelaar rechts naast de poort) en `poort-licht.jpg` (dezelfde klas met het licht aan). Terwijl je de deuren openduwt, gloeit de kier op. Gaat de poort open, dan vloeit het open beeld in ±1,5 s over en schemert de klas door de duisternis; de schakelaar licht zachtjes op tot iemand erop tikt. Tik je, dan springt het licht snel aan (samen met de echte lamp). Gaat de lamp uit en valt de poort dicht, dan vloeit alles langzaam terug.
+
+Alle vijf kamers hebben nu een eigen beeld; de getekende placeholders worden enkel nog gebruikt als een beeld ontbreekt.
+
 De oude scherven (`shard1-3.jpg`) staan er nog, maar worden niet meer gebruikt: er zitten moderne voorwerpen in geschilderd van het vorige concept.
 
 ## Lamp, waaier en bel (fx-brug)

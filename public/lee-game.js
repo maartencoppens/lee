@@ -103,9 +103,10 @@
         [[0.501, 0.156], [0.548, 0.173], [0.53, 0.206], [0.501, 0.239], [0.472, 0.206], [0.453, 0.173]]
       ],
     },
+    // Afgestemd op public/shards/poort.jpg (dicht), poort-open.jpg (klas van vandaag, donker) en poort-licht.jpg (licht aan).
     poort: {
-      doors: { u: 0.5, v: 0.56, r: 0.3 },
-      switch: { u: 0.8, v: 0.5, r: 0.08 },
+      doors: { u: 0.5, v: 0.53, r: 0.27 },      // de twee deuren onder de spitsboog
+      switch: { u: 0.828, v: 0.543, r: 0.06 },  // witte schakelaar rechts naast de poort
     },
   };
 

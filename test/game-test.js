@@ -169,6 +169,12 @@ test("kapel: elk geschilderd stukje glas telt, en de altaarkaarsen zijn apart aa
     assert.deepStrictEqual(S.g.world.kapel.altar.map((a) => a.litUntil > S.g.now()), K.altar.map((_, j) => j <= i), `kaars ${i + 1} apart aangestoken`); });
 });
 
+test("poort: geschilderde schakelaar ligt naast de deuren, niet erop", () => {
+  const { doors: d, switch: sw } = ROOMS.poort;
+  assert.ok(Math.hypot(sw.u - d.u, sw.v - d.v) > d.r, "schakelaar valt buiten de deuren");
+  assert.ok(Math.abs(d.u - 0.5) < 0.02, "poort staat in het midden (kalibratiekruis)");
+});
+
 test("kapel: stilhouden op het glasraam; bewegen telt niet; samen gaat sneller", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1");
   for (const f of [playGang, playToren, playSlaap]) f(S, "p1");

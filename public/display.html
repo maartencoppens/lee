@@ -101,7 +101,10 @@ for (const id of WALL){
   // eigen beeld? zet /shards/<id>.jpg in public/shards; anders tekenen we een placeholder
   s.image = new Image(); s.image.onload = () => drawScene(); s.image.onerror = () => {}; s.image.src = `/shards/${id}.jpg`;
   // slaapzaal heeft een tweede beeld: dezelfde kamer met open luiken
-  if (id === "slaapzaal"){ s.open = new Image(); s.open.onerror = () => {}; s.open.src = "/shards/slaapzaal-open.jpg"; }
+  const extra = (name) => { const im = new Image(); im.onerror = () => {}; im.src = `/shards/${name}.jpg`; return im; };
+  if (id === "slaapzaal") s.open = extra("slaapzaal-open");
+  // poort: dicht → open (klas van vandaag) → licht aan
+  if (id === "poort"){ s.open = extra("poort-open"); s.licht = extra("poort-licht"); }
 }
 function layoutShards(){
   const gap = W * 0.018, sc = CFG.poortScale, a = CFG.shardAspect;
@@ -464,6 +467,25 @@ function drawDynamic(now){
     if (openNow && anim.poortOpenT < 0) anim.poortOpenT = now;
     if (!openNow) anim.poortOpenT = -1e9;
     const op = openNow ? Math.min(1, (now - anim.poortOpenT) / 1500) : push * 0.12;
+    if (hasImage(s) && hasImage({ image: s.open })){
+      // geschilderd: warm licht door de kier tijdens het duwen, dan vloeit de open poort over, en daarna het licht
+      const dt = Math.min(0.1, (now - (anim.poortT || now)) / 1000); anim.poortT = now;
+      const ease = (k, target, up, down) => (anim[k] = (anim[k] || 0) + (target - (anim[k] || 0)) * Math.min(1, dt * (target > (anim[k] || 0) ? up : down)));
+      const oA = ease("poortA", openNow ? 1 : 0, 1.8, 0.8), lA = ease("lichtA", P.lampOn ? 1 : 0, 5, 0.8);
+      if (!openNow && push > 0){ // de kier tussen de deuren gloeit op
+        const x = U(s, 0.497), cg = g.createLinearGradient(x - w*0.04, 0, x + w*0.04, 0);
+        cg.addColorStop(0, "rgba(255,190,110,0)"); cg.addColorStop(0.5, `rgba(255,200,120,${0.6*push})`); cg.addColorStop(1, "rgba(255,190,110,0)");
+        g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = cg; g.fillRect(x - w*0.04, V(s,0.24), w*0.08, V(s,0.56)); g.restore();
+      }
+      if (oA > 0.003){ g.save(); g.globalAlpha = oA; g.drawImage(s.open, 0, 0, w, h); g.restore(); }
+      if (lA > 0.003 && hasImage({ image: s.licht })){ g.save(); g.globalAlpha = lA * oA; g.drawImage(s.licht, 0, 0, w, h); g.restore(); }
+      if (openNow && !P.lampOn && oA > 0.8){ // de schakelaar wenkt zachtjes
+        const pl = 0.5 + 0.5 * Math.sin(now / 400), sx = U(s,sw.u), sy = V(s,sw.v), sg = g.createRadialGradient(sx, sy, 0, sx, sy, w*0.05);
+        sg.addColorStop(0, `rgba(255,240,210,${0.35*pl})`); sg.addColorStop(1, "rgba(255,240,210,0)");
+        g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = sg; g.fillRect(sx - w*0.05, sy - w*0.05, w*0.1, w*0.1); g.restore();
+      }
+      return;
+    }
     drawClassroom(g, w, h, P.lampOn);
     if (openNow){ // schakelaar
       g.fillStyle = P.lampOn ? "#f3efe6" : "#c9c2b5"; g.fillRect(U(s,sw.u) - w*0.025, V(s,sw.v) - w*0.04, w*0.05, w*0.08);
@@ -698,6 +720,7 @@ function drawFrame(now){
   }
   if (Wd.poort.lampOn){ dctx.fillStyle = "#000"; dctx.save(); dctx.globalAlpha = 0.6; dctx.fillRect(0, 0, W, H); dctx.restore(); shardPath(dctx, SHARDS.poort); dctx.fill(); }
   const sGang = SHARDS.gang, LR = LG.ROOMS;
+  { const sP = SHARDS.poort; if (hasImage(sP) && (anim.poortA || 0) > 0.01){ const d = LR.poort.doors, [x, y] = shardPt(sP, d.u, d.v); hole(x, y, sP.w*0.45, 0.55 * anim.poortA); } } // open poort: de klas schemert door
   { const gl = LR.gang.godslamp, [x, y] = shardPt(sGang, gl.u, gl.v); hole(x, y, sGang.w*(hasImage(sGang) ? 0.14 : 0.22), 0.75); }
   LR.gang.candles.forEach((c, i) => { if (Wd.gang.candles[i].litUntil > gnow){ const k = c.wick || c, [x, y] = shardPt(sGang, k.u, k.v); hole(x, y, sGang.w*0.32*(0.55 + 0.45*(c.s || 1)), 0.85); } });
   LR.kapel.altar.forEach((c, i) => { if (Wd.kapel.altar[i].litUntil > gnow){ const k = c.wick || c, [x, y] = shardPt(SHARDS.kapel, k.u, k.v); hole(x, y, SHARDS.kapel.w*(c.wick ? 0.2 : 0.25), 0.8); } });
