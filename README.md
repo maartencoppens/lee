@@ -119,6 +119,8 @@ Zet een afbeelding per kamer in `public/shards/` met de naam van de kamer: `gang
 
 **Al klaar:** `gang.jpg` (vier geschilderde kaarshouders + rode lantaarn als godslamp) en `toren.jpg` (klok en touw in het midden). `ROOMS` is op die beelden afgestemd. Bij een echt beeld tekent de projectie enkel wat moet veranderen: in de gang de vlammen op de lonten, in de toren het web en het luiden (de toren trilt, licht golft over het brons, stof valt, duiven vliegen op). De geschilderde klok en het touw worden niet overgetekend.
 
+**Slaapzaal:** twee beelden van dezelfde kamer: `slaapzaal.jpg` (nacht, luiken dicht, met een klein zwart haakje als grendel op de rechterluik) en `slaapzaal-open.jpg` (ochtend, luiken open, gordijn waait binnen). Ze moeten precies op elkaar liggen. Als je de grendel lostikt, glinstert en rammelt hij even. Tijdens het opzij duwen schemert het ochtendbeeld al een beetje door; zijn de luiken open, dan vloeit de hele kamer in ±1,5 s over van nacht naar ochtend en dwarrelt er stof in het licht. Vallen de luiken weer dicht, dan vloeit ze langzaam terug.
+
 De oude scherven (`shard1-3.jpg`) staan er nog, maar worden niet meer gebruikt: er zitten moderne voorwerpen in geschilderd van het vorige concept.
 
 ## Lamp, waaier en bel (fx-brug)

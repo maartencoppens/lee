@@ -100,6 +100,8 @@ for (const id of WALL){
   const s = SHARDS[id]; s.id = id; s.bg = document.createElement("canvas");
   // eigen beeld? zet /shards/<id>.jpg in public/shards; anders tekenen we een placeholder
   s.image = new Image(); s.image.onload = () => drawScene(); s.image.onerror = () => {}; s.image.src = `/shards/${id}.jpg`;
+  // slaapzaal heeft een tweede beeld: dezelfde kamer met open luiken
+  if (id === "slaapzaal"){ s.open = new Image(); s.open.onerror = () => {}; s.open.src = "/shards/slaapzaal-open.jpg"; }
 }
 function layoutShards(){
   const gap = W * 0.018, sc = CFG.poortScale, a = CFG.shardAspect;
@@ -383,6 +385,28 @@ function drawDynamic(now){
     const open = S.shutterUntil > game.now();
     let sweep = 0; for (const q of game.players.values()) if (game.roomOf(q) === "slaapzaal" && q.grab) sweep = Math.max(sweep, q.progress);
     const o = open ? 1 : sweep * 0.5;
+    if (hasImage(s)){
+      // twee geschilderde beelden: nacht (dicht) vloeit over naar ochtend (open). Tijdens het duwen al een beetje.
+      const target = open ? 1 : sweep * 0.35, dt = Math.min(0.1, (now - (anim.slaapT || now)) / 1000);
+      anim.slaapT = now;
+      anim.slaapA = (anim.slaapA || 0) + (target - (anim.slaapA || 0)) * Math.min(1, dt * (target > (anim.slaapA || 0) ? 1.6 : 0.6));
+      if (anim.slaapA > 0.003 && hasImage({ image: s.open })){ g.save(); g.globalAlpha = anim.slaapA; g.drawImage(s.open, 0, 0, w, h); g.restore(); }
+      // grendel: kort warm glinsteren en rammelen als hij losschiet
+      const ga = (game.now() - (S.grendelUntil - game.cfg.grendelMs)) / 1500;
+      if (ga >= 0 && ga < 1){
+        const gx = U(s,gr.u) + Math.sin(now / 25) * w * 0.004 * (1 - ga), gy = V(s,gr.v);
+        const gg = g.createRadialGradient(gx, gy, 0, gx, gy, w*0.06);
+        gg.addColorStop(0, `rgba(255,220,160,${0.7*(1-ga)})`); gg.addColorStop(1, "rgba(255,220,160,0)");
+        g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = gg; g.fillRect(gx - w*0.06, gy - w*0.06, w*0.12, w*0.12); g.restore();
+      }
+      const wa = (now - anim.wind) / 4000;
+      if (wa >= 0 && wa < 1) for (let k = 0; k < 40; k++){ // stof dwarrelt in het ochtendlicht
+        const x = U(s,win.u) + (((k * 97) % 100) / 100 - 0.5) * w * 0.4 + Math.sin(now / 700 + k) * w * 0.02;
+        const y = V(s,win.v) + (((k * 53) % 100) / 100) * h * 0.45 + wa * h * 0.05;
+        g.fillStyle = `rgba(255,235,200,${0.5*Math.sin(wa*Math.PI)})`; g.fillRect(x, y, 2, 2);
+      }
+      return;
+    }
     const sky = g.createLinearGradient(0, wy, 0, wy + wh); sky.addColorStop(0, "#ffe2a8"); sky.addColorStop(1, "#f6b875");
     g.fillStyle = open ? sky : "#1a120c"; g.fillRect(wx, wy, ww, wh);
     if (open){ // ochtendlicht valt binnen
@@ -661,7 +685,9 @@ function drawFrame(now){
   LR.gang.candles.forEach((c, i) => { if (Wd.gang.candles[i].litUntil > gnow){ const k = c.wick || c, [x, y] = shardPt(sGang, k.u, k.v); hole(x, y, sGang.w*0.32*(0.55 + 0.45*(c.s || 1)), 0.85); } });
   LR.kapel.altar.forEach((c, i) => { if (Wd.kapel.altar[i].litUntil > gnow){ const [x, y] = shardPt(SHARDS.kapel, c.u, c.v); hole(x, y, SHARDS.kapel.w*0.25, 0.8); } });
   { const ra = (now - (lastSound.klok || -1e9)) / 3000; if (ra >= 0 && ra < 1){ const b = LR.toren.bell, [x, y] = shardPt(SHARDS.toren, b.u, b.v); hole(x, y, SHARDS.toren.w*0.45, 0.8*(1 - ra)); } }
-  if (Wd.slaapzaal.shutterUntil > gnow){ const w = LR.slaapzaal.window, [x, y] = shardPt(SHARDS.slaapzaal, w.u, w.v + 0.2); hole(x, y, SHARDS.slaapzaal.w*0.7, 0.9); }
+  { // ochtendlicht door het open raam; met beelden zakt het mee met het overvloeien
+    const sS = SHARDS.slaapzaal, a = hasImage(sS) ? (anim.slaapA || 0) : (Wd.slaapzaal.shutterUntil > gnow ? 1 : 0);
+    if (a > 0.01){ const w = LR.slaapzaal.window, [x, y] = shardPt(sS, w.u, w.v + 0.2); hole(x, y, sS.w*0.7, 0.9*a); } }
   for (const L of lamps){
     const gp = game.players.get(L.id), lit = !gp || gp.lit;
     const flick = 0.96 + 0.04*Math.sin(now/90 + L.id.length) + 0.02*Math.sin(now/37);

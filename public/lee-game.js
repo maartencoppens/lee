@@ -64,9 +64,10 @@
       web: { u: 0.574, v: 0.47, r: 0.13 },    // het spel tekent het web rond het touw, net onder de klok
       rope: { u: 0.574, v: 0.64, r: 0.10 },   // hier neem je het touw vast; trekken tot ±v 0,82
     },
+    // Afgestemd op public/shards/slaapzaal.jpg (nacht, luiken dicht) en slaapzaal-open.jpg (ochtend, luiken open).
     slaapzaal: {
-      window: { u: 0.6, v: 0.36, r: 0.24 },
-      grendel: { u: 0.83, v: 0.42, r: 0.07 },
+      window: { u: 0.68, v: 0.36, r: 0.18 },   // raam in de achterwand
+      grendel: { u: 0.715, v: 0.425, r: 0.06 }, // klein zwart haakje op de rechterluik
     },
     kapel: {
       glass: { u: 0.5, v: 0.33, r: 0.2 },

@@ -198,8 +198,9 @@ def run(browser):
     ok(gp(pid, "p.layers") == ["licht", "tril", "buig"], "slaapzaal klaar: vlam buigt nu")
     wait_for(lambda: any(m["name"] == "wind" and m["on"] for m in fxpage.evaluate("window.fx")), "waaier aan")
     ok(True, "fx-brug kreeg 'wind aan' (waaier)")
-    display.wait_for_timeout(300)
+    display.wait_for_timeout(2500)  # nacht → ochtend vloeit over
     display.screenshot(path=str(SHOTS / "07-muur-luiken-open.png"))
+    ok(display.evaluate("anim.slaapA") > 0.8, "slaapzaal: open beeld is overgevloeid")
 
     # ---------- tweede gsm: laatkomer + kaars doven ----------
     phone2 = phone_ctx().new_page(); watch(phone2, "gsm2")

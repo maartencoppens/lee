@@ -2,7 +2,7 @@
 // Speelt het hele verhaal na met "virtuele" spelers die richten, tikken, vasthouden en trekken.
 const assert = require("assert");
 const LeeGame = require("../public/lee-game.js");
-const { ROOMS } = LeeGame;
+const { ROOMS, CFG } = LeeGame;
 
 const DT = 1 / 60;
 function sim(opts) {
@@ -145,6 +145,19 @@ test("slaapzaal: de vlam trilt harder bij de grendel, daarna luiken opzij duwen"
   assert.deepStrictEqual(S.fx("wind").map((e) => e.on), [true], "waaier aan");
   S.step(16);
   assert.deepStrictEqual(S.fx("wind").map((e) => e.on), [true, false], "waaier weer uit als de luiken dichtvallen");
+});
+
+test("slaapzaal: geschilderde grendel ligt op het raam en het duwen past in de scherf", () => {
+  const { window: w, grendel: gr } = ROOMS.slaapzaal;
+  assert.ok(Math.hypot(gr.u - w.u, gr.v - w.v) < w.r, "grendel zit op de luiken");
+  // naar links of rechts opzij duwen moet binnen de scherf blijven
+  assert.ok(w.u - CFG.sweepDist > 0.05 || w.u + CFG.sweepDist < 0.95, "genoeg ruimte om opzij te zwaaien");
+  // naast de grendel tikken telt niet
+  const S = sim(); S.g.join("p1"); S.g.start("p1"); playGang(S, "p1"); playToren(S, "p1");
+  S.aim("p1", "slaapzaal", gr.u - 0.15, gr.v); S.step(); S.tap("p1"); S.step();
+  assert.strictEqual(S.p("p1").grendel, false, "mis = grendel blijft vast");
+  S.aim("p1", "slaapzaal", gr.u, gr.v); S.step(); S.tap("p1"); S.step();
+  assert.strictEqual(S.p("p1").grendel, true, "raak = grendel los");
 });
 
 test("kapel: stilhouden op het glasraam; bewegen telt niet; samen gaat sneller", () => {
