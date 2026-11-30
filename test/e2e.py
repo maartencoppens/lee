@@ -110,7 +110,7 @@ def run(browser):
     phone.wait_for_selector("#play.on", timeout=5000)
     pid = wait_for(lambda: phone.evaluate("myId"), "gsm krijgt id")
     wait_for(lambda: display.evaluate(f"(LEE.game().players.get('{pid}')||{{}}).started"), "verhaal gestart op de projectie")
-    wait_for(lambda: "drie wandkaarsen" in phone.inner_text("#task"), "eerste taak op de gsm")
+    wait_for(lambda: "wandkaarsen" in phone.inner_text("#task"), "eerste taak op de gsm")
     ok(phone.inner_text("#roomName").strip().lower() == "kloostergang", "gsm toont de kamer: Kloostergang")
     ok("godslamp" in phone.inner_text("#say"), "verteller begint")
     ok(display.evaluate("LEE.game().world.resting") is False, "Lee wordt wakker")
@@ -146,11 +146,13 @@ def run(browser):
 
     # ---------- 1. gang ----------
     at(phone, "gang", R["gang"]["candles"][0]); tap(phone)
-    wait_for(lambda: "Nog 2" in phone.inner_text("#task"), "na 1 kaars")
+    NC = len(R["gang"]["candles"])
+    wait_for(lambda: f"Nog {NC - 1}" in phone.inner_text("#task"), "na 1 kaars")
     ok(True, "gang: 1e kaars aangestoken, taak telt af")
     at(phone, "gang", R["gang"]["candles"][1], du=0.05); tap(phone)  # net naast: aim-assist
     ok(gp(pid, "p.gang.size") == 2, "gang: aim-assist vangt een tik net naast de kaars op")
-    at(phone, "gang", R["gang"]["candles"][2]); tap(phone)
+    for c in R["gang"]["candles"][2:]:
+        at(phone, "gang", c); tap(phone)
     wait_for(lambda: phone.inner_text("#roomName").strip().lower() == "klokkentoren", "naar de toren")
     ok(gp(pid, "p.layers") == ["licht"], "gang klaar: vlam heeft laag 'licht'")
     ok("zuster" in phone.inner_text("#say"), "gsm: de zuster loopt naar de toren")
@@ -307,12 +309,12 @@ def run(browser):
     phone2.click("#btnStart")
     phone2.wait_for_selector("#play.on", timeout=5000)
     ok(phone2.evaluate("myId") == pid2, "na herladen: zelfde id")
-    wait_for(lambda: "Nog 1" in phone2.inner_text("#task"), "voortgang terug na herladen")
-    ok(True, "gsm herladen: voortgang blijft (nog 1 kaars)")
+    wait_for(lambda: f"Nog {NC - 2}" in phone2.inner_text("#task"), "voortgang terug na herladen")
+    ok(True, f"gsm herladen: voortgang blijft (nog {NC - 2} kaarsen)")
 
     # ---------- nog eens spelen ----------
     phone.click("#btnAgain")
-    wait_for(lambda: "drie wandkaarsen" in phone.inner_text("#task"), "opnieuw in de gang")
+    wait_for(lambda: "wandkaarsen" in phone.inner_text("#task"), "opnieuw in de gang")
     ok(gp(pid, "p.layers") == [], "'Nog eens' begint opnieuw met een gewone vlam")
 
     # ---------- iedereen weg: Lee valt in slaap ----------

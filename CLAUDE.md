@@ -5,7 +5,7 @@ A playable prototype for an interactive installation at the expo marking Artevel
 
 | Room (story order) | Sense | Action | Flame layer |
 |---|---|---|---|
-| gang (corridor, tutorial) | sight | tap 3 wall candles | `licht` |
+| gang (corridor, tutorial) | sight | tap the 4 wall candles (on the sconces painted in `gang.jpg`) | `licht` |
 | toren (bell tower) | hearing | hold to burn the web, hold + pull phone down on the rope (bell via speaker) | `tril` (trembles near sounds) |
 | slaapzaal (dormitory) | touch | find the rattling latch with the trembling flame (tap), hold + sweep to open the shutters (real fan) | `buig` (bends with movement) |
 | kapel (chapel) | voice | hold the flame still on the stained glass; Lee speaks for the first time | `kleur` + `stem` |

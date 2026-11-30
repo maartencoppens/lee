@@ -61,14 +61,14 @@ test("start: verteller begint en de taak staat op de gsm", () => {
   S.g.start("p1"); S.step();
   const st = S.lastSt("p1");
   assert.strictEqual(st.roomId, "gang");
-  assert.strictEqual(st.task, "Tik op de drie wandkaarsen.");
+  assert.strictEqual(st.task, `Tik op de ${["", "een", "twee", "drie", "vier", "vijf"][ROOMS.gang.candles.length]} wandkaarsen.`);
   assert.ok(S.phone("p1", "say").some((m) => m.who === "verteller"));
 });
 
-test("gang: drie kaarsen aansteken geeft de laag 'licht' en brengt je naar de toren", () => {
+test("gang: alle wandkaarsen aansteken geeft de laag 'licht' en brengt je naar de toren", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1");
   S.at("p1", "gang", ROOMS.gang.candles[0]); S.tap("p1");
-  assert.strictEqual(S.lastSt("p1").task, "Nog 2 kaarsen.");
+  assert.strictEqual(S.lastSt("p1").task, `Nog ${ROOMS.gang.candles.length - 1} kaarsen.`);
   S.tap("p1"); // dezelfde kaars nog eens telt niet
   assert.strictEqual(S.p("p1").gang.size, 1);
   playGang(S, "p1");
@@ -77,13 +77,27 @@ test("gang: drie kaarsen aansteken geeft de laag 'licht' en brengt je naar de to
   assert.ok(S.g.world.gang.candles.every((c) => c.litUntil > S.t), "kaarsen branden voor iedereen");
 });
 
+test("gang: elke geschilderde kaars is raakbaar, ook de kleine achteraan, en ze liggen ver genoeg uit elkaar", () => {
+  const S = sim(); S.g.join("p1"); S.g.start("p1");
+  ROOMS.gang.candles.forEach((c, i) => { S.at("p1", "gang", c); S.tap("p1"); });
+  assert.strictEqual(S.lastSt("p1").roomId, "toren", "alle kaarsen geraakt");
+  const cs = ROOMS.gang.candles;
+  for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+    const d = Math.hypot(cs[i].u - cs[j].u, (cs[i].v - cs[j].v) * (4 / 3));
+    assert.ok(d > Math.max(cs[i].r, cs[j].r), `kaars ${i + 1} en ${j + 1} niet te dicht bij elkaar (${d.toFixed(2)})`);
+  }
+  assert.strictEqual(LeeGame.TEXT.task.gang(0, 4), "Tik op de vier wandkaarsen.");
+  assert.strictEqual(LeeGame.TEXT.task.gang(3, 4), "Nog 1 kaars.");
+  assert.strictEqual(LeeGame.TEXT.task.gang(0), "Tik op de drie wandkaarsen.", "zonder aantal: drie (oude aanroep)");
+});
+
 test("aim-assist: net naast de kaars tikken telt, ver ernaast niet", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1");
   const c = ROOMS.gang.candles[0];
   S.aim("p1", "gang", c.u + c.r + 0.04, c.v); S.tap("p1");
   assert.strictEqual(S.p("p1").gang.size, 1, "binnen de assist");
   const c2 = ROOMS.gang.candles[1];
-  S.aim("p1", "gang", c2.u - 0.3, c2.v); S.tap("p1");
+  S.aim("p1", "gang", 0.5, 0.9); S.tap("p1"); // lege vloer, ver van elke kaars
   assert.strictEqual(S.p("p1").gang.size, 1, "te ver");
   S.aim("p1", "toren", c2.u, c2.v); S.tap("p1");
   assert.strictEqual(S.p("p1").gang.size, 1, "verkeerde scherf");

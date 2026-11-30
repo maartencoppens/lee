@@ -12,7 +12,7 @@ Herinneringen zitten niet in muren, maar in wie ze beleeft. In elke kamer redt d
 
 | # | Kamer | Zintuig | Wat je doet | Je vlam krijgt | Fysiek in de ruimte |
 |---|---|---|---|---|---|
-| 1 | **Kloostergang** (tutorial) | zicht | 3 wandkaarsen aansteken (tikken) | **licht**: kan branden | – |
+| 1 | **Kloostergang** (tutorial) | zicht | 4 wandkaarsen aansteken (tikken), op de geschilderde houders | **licht**: kan branden | – |
 | 2 | **Klokkentoren** | gehoor | spinnenweb wegbranden (vasthouden), touw: vasthouden en je gsm naar beneden trekken | **tril**: trilt bij geluid | bel uit de box |
 | 3 | **Slaapzaal** | tast | de rammelende grendel zoeken met je trillende vlam (tikken), luiken: vasthouden en opzij zwaaien | **buig**: buigt mee als je beweegt | waaier |
 | 4 | **Kapel** | stem | je vlam stil op het glasraam houden. Lee spreekt voor het eerst | **kleur** + **stem**: jouw kleur, Lee spreekt via je vlam | koor |
