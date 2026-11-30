@@ -24,7 +24,7 @@ Room art is still canvas-drawn placeholders; `public/shards/<room>.jpg` (gang, t
 ## Stack
 - Node ≥ 18, `ws`, `qrcode`. No frontend framework or build step: plain HTML/JS in `public/`.
 - `npm install`, `npm start` (port via `PORT`, player cap via `MAX_PLAYERS`, default 6).
-- `npm test` runs `test/relay-test.js` (server relay), `test/ray-test.js` (ray maths), `test/game-test.js` (whole story with virtual players) and `test/fx-bridge-test.js`. Network tests (Python Playwright): `test/slow-line.py`, `test/bad-line.py`.
+- `npm test` runs `test/relay-test.js` (server relay), `test/ray-test.js` (ray maths), `test/game-test.js` (whole story with virtual players) and `test/fx-bridge-test.js`.
 - `npm run e2e` runs `test/e2e.py` (Python Playwright, headless Chrome): display + real phone pages (touchpad mode) + a fake ray-mode phone + an fx bridge play the full story; screenshots go to `test/screens/`. Every page needs its own browser context, otherwise background pages pause their timers.
 - Phones need **https** for motion sensors. For testing, use a Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:3000`). See the README.
 
@@ -51,7 +51,7 @@ Two modes, chosen on the phone with the "Straal met positie" setting:
    - The room's measurements live at the top of `public/lee-math.js` (`ROOM`). Change them there only.
 
 ## Message protocol (JSON over one WebSocket)
-- Phone → server: `hello{role:"phone", id?}`, `p{x,y,h}`, `o{yaw,pitch,h}`, `cal`, `tap`, `again`, `idle`, `ping`. `h:1` = finger on the screen (hold), `s` = sequence number: the server answers `k{s}` and the phone skips positions while the oldest unacknowledged one has been in flight longer than `MAX_AGE` (500 ms, or the base ping + 150 ms if that is higher; always at least 4, at most 30 in flight), so slow links never build a queue (= growing lag) but plain latency does not throttle. The server also drops positions for a display whose send buffer is over 16 kB. `test/slow-line.py` checks this through a throttling proxy (`test/slowproxy.js`). Watchdog: the phone pings every second; if nothing arrives from the server for 3.5 s (half-open connection after a wifi ↔ 4G switch or iOS screen lock) it drops the socket and reconnects with the same id. `test/bad-line.py` checks latency + dead line through `test/badline.js`. The server only forwards known types (whole object, so extra fields pass).
+- Phone → server: `hello{role:"phone", id?}`, `p{x,y,h}`, `o{yaw,pitch,h}`, `cal`, `tap`, `again`, `idle`, `ping`. `h:1` = finger on the screen (hold), `s` = sequence number: the server answers `k{s}` and the phone keeps at most 4 unacknowledged positions in flight (skips the rest), so slow links never build a queue (= growing lag). The server also drops positions for a display whose send buffer is over 16 kB. `test/slow-line.py` checks this through a throttling proxy (`test/slowproxy.js`). The server only forwards known types (whole object, so extra fields pass).
 - Server → phone: `welcome{id,color,hue,max}`, `full`, `pong`, plus anything the display sends with a `to` field: `st` (state, only on change), `say{who:"verteller"|"lee",text}`, `hint{v}`, `end{color,pane,lines}`.
 - Display → server: `fx{name,on}` (lamp/wind/bel) is forwarded (name + on only) to clients with role `fx`.
 - `cal` starts the story the first time; later it only recalibrates. A phone that sends `o`/`p` but is unknown to the game (display reloaded) is auto-started.
