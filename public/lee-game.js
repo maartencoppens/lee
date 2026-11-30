@@ -47,9 +47,16 @@
 
   // Plaats van alles in de scherven (u, v) en de straal (r, in scherfbreedte).
   const ROOMS = {
+    // Afgestemd op public/shards/gang.jpg: de kaarsen staan op de geschilderde houders.
+    // wick = plek van de lont (daar tekent de projectie de vlam), s = grootte van de vlam (diepte: achteraan kleiner).
     gang: {
-      godslamp: { u: 0.5, v: 0.16, r: 0.09 },                // brandt altijd: hier steek je je kaars opnieuw aan
-      candles: [ { u: 0.17, v: 0.46, r: 0.09 }, { u: 0.83, v: 0.52, r: 0.09 }, { u: 0.36, v: 0.78, r: 0.09 } ],
+      godslamp: { u: 0.519, v: 0.431, r: 0.06 },               // de rode lantaarn achteraan: brandt altijd, hier steek je je kaars opnieuw aan
+      candles: [
+        { u: 0.220, v: 0.440, r: 0.08, wick: { u: 0.220, v: 0.412 }, s: 1 },     // links vooraan, bij het raam
+        { u: 0.397, v: 0.490, r: 0.05, wick: { u: 0.397, v: 0.477 }, s: 0.45 },  // links achteraan
+        { u: 0.676, v: 0.500, r: 0.05, wick: { u: 0.676, v: 0.488 }, s: 0.45 },  // rechts achteraan
+        { u: 0.895, v: 0.455, r: 0.08, wick: { u: 0.895, v: 0.430 }, s: 1 },     // rechts vooraan, naast de deur
+      ],
     },
     toren: {
       bell: { u: 0.5, v: 0.17, r: 0.16 },
@@ -73,7 +80,10 @@
   // Alle teksten voor de gsm. "verteller" = vertelstem, "lee" = Lee zelf (pas vanaf de kapel).
   const TEXT = {
     task: {
-      gang: (n) => n === 0 ? "Tik op de drie wandkaarsen." : `Nog ${3 - n} ${3 - n === 1 ? "kaars" : "kaarsen"}.`,
+      gang: (n, total) => {
+        const T = total || 3, left = T - n, woord = ["nul", "een", "twee", "drie", "vier", "vijf", "zes"][T] || T;
+        return n === 0 ? `Tik op de ${woord} wandkaarsen.` : `Nog ${left} ${left === 1 ? "kaars" : "kaarsen"}.`;
+      },
       torenWeb: "Houd je vinger op het scherm en brand het spinnenweb weg.",
       torenRope: "Houd vast en trek je gsm naar beneden om de klok te luiden.",
       slaapGrendel: "Ergens rammelt de grendel. Volg het trillen van je vlam en tik.",
@@ -160,7 +170,7 @@
       let task = "";
       if (p.done) task = TEXT.task.end;
       else if (!p.lit) task = TEXT.task.relight;
-      else if (room === "gang") task = TEXT.task.gang(p.gang.size);
+      else if (room === "gang") task = TEXT.task.gang(p.gang.size, ROOMS.gang.candles.length);
       else if (room === "toren") task = now < world.toren.webGoneUntil ? TEXT.task.torenRope : TEXT.task.torenWeb;
       else if (room === "slaapzaal") task = p.grendel ? TEXT.task.slaapLuiken : TEXT.task.slaapGrendel;
       else if (room === "kapel") task = TEXT.task.kapel;

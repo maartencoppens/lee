@@ -89,7 +89,7 @@ function resetGame(){
 // Volgorde links → rechts: gang, toren, POORT (midden, groter), slaapzaal, kapel.
 // poly = vorm van de scherf (u, v: 0..1), tilt = lichte draaiing in graden, dy = verschuiving (fractie van H)
 const SHARDS = {
-  gang:      { tilt:-3,   dy:-0.02, poly:[[0.05,0.09],[0.30,0.03],[0.55,0.06],[0.80,0.02],[0.95,0.12],[0.92,0.40],[0.96,0.70],[0.90,0.95],[0.60,0.92],[0.35,0.97],[0.08,0.93],[0.04,0.62],[0.07,0.35]] },
+  gang:      { tilt:-3,   dy:-0.02, poly:[[0.05,0.09],[0.30,0.03],[0.55,0.06],[0.80,0.02],[0.96,0.12],[0.97,0.40],[0.96,0.70],[0.90,0.95],[0.60,0.92],[0.35,0.97],[0.08,0.93],[0.04,0.62],[0.07,0.35]] },
   toren:     { tilt:2,    dy:0.03,  poly:[[0.08,0.05],[0.40,0.08],[0.62,0.03],[0.94,0.07],[0.91,0.33],[0.95,0.58],[0.93,0.94],[0.66,0.97],[0.42,0.91],[0.12,0.96],[0.05,0.70],[0.08,0.45],[0.04,0.22]] },
   poort:     { tilt:0,    dy:0,     poly:[[0.06,0.10],[0.28,0.03],[0.50,0.05],[0.72,0.02],[0.94,0.08],[0.97,0.36],[0.93,0.62],[0.96,0.93],[0.72,0.97],[0.50,0.94],[0.27,0.98],[0.04,0.92],[0.06,0.58],[0.03,0.30]] },
   slaapzaal: { tilt:-1.5, dy:-0.01, poly:[[0.06,0.12],[0.25,0.04],[0.52,0.07],[0.74,0.03],[0.95,0.09],[0.96,0.38],[0.92,0.64],[0.95,0.92],[0.70,0.96],[0.45,0.93],[0.18,0.97],[0.04,0.80],[0.07,0.48]] },
@@ -291,17 +291,33 @@ function candle(g, x, y, s, lit, t){
   if (lit) flameGlyph(g, x, y, s*0.55, t, { color:"#ffb347" });
 }
 function U(s, u){ return u * s.w; } function V(s, v){ return v * s.h; }
+// echt beeld in public/shards? Dan staan kaarsen en godslamp al in het beeld en tekenen we enkel de vlammen
+const hasImage = (s) => !!(s.image && s.image.complete && s.image.naturalWidth);
 
 const anim = { zuster:-1e9, duiven:-1e9, wind:-1e9, poortOpenT:-1e9 };
 function drawDynamic(now){
   const Wd = game.world, R = LG.ROOMS;
   // gang: godslamp + wandkaarsen + schim van een zuster
   inShard(ctx, SHARDS.gang, (g, w, h) => {
-    const s = SHARDS.gang, gl = R.gang.godslamp;
-    g.strokeStyle = "rgba(120,90,60,.8)"; g.lineWidth = 2; g.beginPath(); g.moveTo(U(s,gl.u), 0); g.lineTo(U(s,gl.u), V(s,gl.v) - w*0.04); g.stroke();
-    g.fillStyle = "rgba(160,40,30,.9)"; g.beginPath(); g.arc(U(s,gl.u), V(s,gl.v), w*0.035, 0, Math.PI*2); g.fill();
-    flameGlyph(g, U(s,gl.u), V(s,gl.v) - w*0.01, w*0.03, now, { color:"#ff6a3a" });
-    R.gang.candles.forEach((c, i) => candle(g, U(s,c.u), V(s,c.v) - w*0.03, w*0.07, Wd.gang.candles[i].litUntil > game.now(), now));
+    const s = SHARDS.gang, gl = R.gang.godslamp, real = hasImage(s);
+    if (real){
+      // lantaarn uit het beeld: zacht rood flakkeren in het glas
+      const fl = 0.55 + 0.25 * Math.sin(now / 120) + 0.1 * Math.sin(now / 37);
+      const rg = g.createRadialGradient(U(s,gl.u), V(s,gl.v), 0, U(s,gl.u), V(s,gl.v), w*0.05);
+      rg.addColorStop(0, `rgba(255,80,50,${0.55*fl})`); rg.addColorStop(1, "rgba(255,60,40,0)");
+      g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = rg; g.fillRect(U(s,gl.u) - w*0.06, V(s,gl.v) - w*0.06, w*0.12, w*0.12); g.restore();
+      // kaarsen staan in het beeld: enkel de vlam op de lont
+      R.gang.candles.forEach((c, i) => {
+        if (Wd.gang.candles[i].litUntil <= game.now()) return;
+        const k = c.wick || c, sc = c.s || 1;
+        flameGlyph(g, U(s,k.u), V(s,k.v), w*0.045*sc, now, { color:"#ffb347" });
+      });
+    } else {
+      g.strokeStyle = "rgba(120,90,60,.8)"; g.lineWidth = 2; g.beginPath(); g.moveTo(U(s,gl.u), 0); g.lineTo(U(s,gl.u), V(s,gl.v) - w*0.04); g.stroke();
+      g.fillStyle = "rgba(160,40,30,.9)"; g.beginPath(); g.arc(U(s,gl.u), V(s,gl.v), w*0.035, 0, Math.PI*2); g.fill();
+      flameGlyph(g, U(s,gl.u), V(s,gl.v) - w*0.01, w*0.03, now, { color:"#ff6a3a" });
+      R.gang.candles.forEach((c, i) => candle(g, U(s,c.u), V(s,c.v) - w*0.03, w*0.07, Wd.gang.candles[i].litUntil > game.now(), now));
+    }
     const za = (now - anim.zuster) / 5000;
     if (za >= 0 && za < 1){
       const x = w*(0.5 + 0.1*za), y = h*(0.72 - 0.25*za), sz = w*(0.16 - 0.08*za);
@@ -625,8 +641,8 @@ function drawFrame(now){
   }
   if (Wd.poort.lampOn){ dctx.fillStyle = "#000"; dctx.save(); dctx.globalAlpha = 0.6; dctx.fillRect(0, 0, W, H); dctx.restore(); shardPath(dctx, SHARDS.poort); dctx.fill(); }
   const sGang = SHARDS.gang, LR = LG.ROOMS;
-  { const gl = LR.gang.godslamp, [x, y] = shardPt(sGang, gl.u, gl.v); hole(x, y, sGang.w*0.22, 0.75); }
-  LR.gang.candles.forEach((c, i) => { if (Wd.gang.candles[i].litUntil > gnow){ const [x, y] = shardPt(sGang, c.u, c.v); hole(x, y, sGang.w*0.32, 0.85); } });
+  { const gl = LR.gang.godslamp, [x, y] = shardPt(sGang, gl.u, gl.v); hole(x, y, sGang.w*(hasImage(sGang) ? 0.14 : 0.22), 0.75); }
+  LR.gang.candles.forEach((c, i) => { if (Wd.gang.candles[i].litUntil > gnow){ const k = c.wick || c, [x, y] = shardPt(sGang, k.u, k.v); hole(x, y, sGang.w*0.32*(0.55 + 0.45*(c.s || 1)), 0.85); } });
   LR.kapel.altar.forEach((c, i) => { if (Wd.kapel.altar[i].litUntil > gnow){ const [x, y] = shardPt(SHARDS.kapel, c.u, c.v); hole(x, y, SHARDS.kapel.w*0.25, 0.8); } });
   if (Wd.slaapzaal.shutterUntil > gnow){ const w = LR.slaapzaal.window, [x, y] = shardPt(SHARDS.slaapzaal, w.u, w.v + 0.2); hole(x, y, SHARDS.slaapzaal.w*0.7, 0.9); }
   for (const L of lamps){

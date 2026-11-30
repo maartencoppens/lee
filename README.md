@@ -117,6 +117,8 @@ In `public/display.html` staan bovenaan `CFG` (lampgrootte, donkerte, verhouding
 
 Zet een afbeelding per kamer in `public/shards/` met de naam van de kamer: `gang.jpg`, `toren.jpg`, `poort.jpg`, `slaapzaal.jpg`, `kapel.jpg` (staand, verhouding ongeveer 0,72 : 1). Is het bestand er, dan gebruikt de projectie het als achtergrond in plaats van de getekende placeholder. De interactieve delen (kaarsen, web, touw, luiken, glasraam, deuren) blijven er bovenop getekend, dus laat die plekken in je illustratie leeg of rustig, en pas zo nodig `ROOMS` aan.
 
+**Al klaar:** `gang.jpg` (vier geschilderde kaarshouders + rode lantaarn als godslamp) en `toren.jpg` (klok en touw in het midden). `ROOMS` is op die beelden afgestemd. Bij een echt beeld tekent de projectie enkel wat moet veranderen: in de gang de vlammen op de lonten, in de toren het web en het luiden (de toren trilt, licht golft over het brons, stof valt, duiven vliegen op). De geschilderde klok en het touw worden niet overgetekend.
+
 De oude scherven (`shard1-3.jpg`) staan er nog, maar worden niet meer gebruikt: er zitten moderne voorwerpen in geschilderd van het vorige concept.
 
 ## Lamp, waaier en bel (fx-brug)
