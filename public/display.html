@@ -9,7 +9,7 @@
   canvas { display:block; width:100vw; height:100vh; }
   #hud { position:fixed; left:16px; top:16px; color:#f3e9dc; font:13px/1.5 ui-monospace,Menlo,monospace;
     background:rgba(0,0,0,.45); padding:8px 10px; border-radius:8px; white-space:pre; pointer-events:none; max-width:46vw; overflow:hidden; font-size:12px; }
-  #qr { position:fixed; right:16px; bottom:16px; background:#f3e9dc; padding:10px; border-radius:8px; text-align:center;
+  #qr { position:fixed; left:16px; bottom:16px; transform-origin:left bottom; background:#f3e9dc; padding:10px; border-radius:8px; text-align:center;
     font:13px Georgia,serif; color:#1b120a; }
   #qr .url { margin-top:6px; max-width:180px; word-break:break-all; font:11px system-ui,sans-serif; color:#5a4a3a; }
   #map { position:fixed; left:16px; bottom:16px; width:300px; height:250px; background:rgba(0,0,0,.7);
@@ -27,22 +27,27 @@
 <script src="/lee-game.js"></script>
 <script>
 // ontbreekt er een bestand (bv. map half gekopieerd)? Zeg het duidelijk in plaats van stil vast te lopen
+// Bezoekers zien nooit een foutmelding: enkel met ?debug in de url (of na toets D) verschijnt ze op de muur.
+// Een ontbrekend bestand bij het opstarten is een installatiefout en wordt wel altijd getoond.
+const DEBUG = new URLSearchParams(location.search).has("debug");
 window.addEventListener("error", (e) => showError(`${e.message}\n${(e.filename || "").split("/").pop()}:${e.lineno}`));
-function showError(msg){
+function showError(msg, always){
+  console.error(msg);
+  if (!always && !DEBUG && !(window.CFG && window.CFG.showDebug)) return;
   const el = document.getElementById("err"); if (!el) return;
   el.classList.remove("hidden"); el.textContent = "Fout op de projectie:\n" + msg;
 }
 if (!window.LeeMath || !window.LeeGame){
   document.addEventListener("DOMContentLoaded", () => showError(
     `${!window.LeeMath ? "public/lee-math.js" : "public/lee-game.js"} niet gevonden.\n` +
-    "Staat de projectmap volledig? (public/ moet lee-math.js, lee-game.js, index.html, display.html en tracker.html bevatten)"));
+    "Staat de projectmap volledig? (public/ moet lee-math.js, lee-game.js, index.html, display.html en tracker.html bevatten)", true));
 }
 </script>
 <script>
-// Toetsen: D = debug  Q = QR-code  R = spel resetten  G = glasraam leegmaken  F = volledig scherm
+// Toetsen: D = debug  Q = QR-code  R = spel resetten  G = glasraam + herstelde muur leegmaken  F = volledig scherm
 //          +/- = lampgrootte  L = donker aan/uit  M = minikaart  E = rand meeschuiven  O = voorwerpen tonen
 //          A = geluid aan (browsers laten pas geluid toe na een toets of klik)
-//          1/2/3 = fysieke effecten testen (lamp / wind / bel)
+//          1-5 = echte voorwerpen testen (tl / bel / wind / scherm / lamp)  B = black-out testen (alles uit)
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 const dark = document.createElement("canvas"), dctx = dark.getContext("2d");
 const scene = document.createElement("canvas"), sctx = scene.getContext("2d");
@@ -53,23 +58,27 @@ const CFG = {
   fadeAfterMs: 2500,  // geen berichten meer -> lamp dooft
   idleAfterMs: 20000, // geen beweging -> lamp dimt
   darkness: 0.95,
-  showDebug: true,
+  showDebug: DEBUG,   // debug-HUD en minikaart: uit voor bezoekers, aan met ?debug in de url of toets D
   dark: true,
   showMap: true,
   edge: true,         // straal-modus: offset schuift mee als je voorbij de rand richt (drift)
   showObjects: false, // voorwerpen omcirkelen (om ze te controleren), toets O
   shardAspect: 0.72,  // breedte / hoogte van een scherf
-  poortScale: 1.18,   // de poort in het midden is iets groter
+  poortScale: 1.18,   // de poort (finale, helemaal rechts) is iets groter
+  // waar staat elk echt voorwerp in de zaal, gezien vanaf de muur? Daarheen vliegt de vonk bij een fix
+  // (fractie van de projectie: x 0 = links, 1 = rechts, y 0 = boven, 1 = onder; buiten 0..1 = voorbij de rand)
+  fxSide: { tl:[0.5,-0.08], bel:[0.5,1.1], wind:[-0.08,0.6], scherm:[1.08,0.45], lamp:[1.08,0.7] },
   maxDpr: 1,          // een beamer heeft geen Retina nodig: 1 = 4× minder pixels dan op een Mac-scherm (sneller)
 };
 const M = window.LeeMath, LG = window.LeeGame;
 
 // ---------- spel ----------
-let panes = [];
+let panes = [], restored = 0;
 try { panes = JSON.parse(localStorage.getItem("lee-panes") || "[]"); } catch {}
-let game = newGame();
+try { restored = parseInt(localStorage.getItem("lee-restored") || "0", 10) || 0; } catch {}
+let game = null; game = newGame();
 function newGame(){
-  return LG.create({ panes, cfg: { shardAspect: 1 / CFG.shardAspect }, screenAspect: H && W ? H / W : 9 / 16 });
+  return LG.create({ panes, restored: game ? game.world.restored : restored, cfg: { shardAspect: 1 / CFG.shardAspect }, screenAspect: H && W ? H / W : 9 / 16 });
 }
 // voortgang van de spelers bewaren, zodat een herladen projectie niemand terug naar af stuurt
 try {
@@ -86,7 +95,7 @@ function resetGame(){
 }
 
 // ---------- scherven op de muur ----------
-// Volgorde links → rechts: gang, toren, POORT (midden, groter), slaapzaal, kapel.
+// Volgorde links → rechts = volgorde van het verhaal: gang, toren, slaapzaal, kapel, POORT (finale, groter).
 // poly = vorm van de scherf (u, v: 0..1), tilt = lichte draaiing in graden, dy = verschuiving (fractie van H)
 const SHARDS = {
   gang:      { tilt:-3,   dy:-0.02, poly:[[0.05,0.09],[0.30,0.03],[0.55,0.06],[0.80,0.02],[0.96,0.12],[0.97,0.40],[0.96,0.70],[0.90,0.95],[0.60,0.92],[0.35,0.97],[0.08,0.93],[0.04,0.62],[0.07,0.35]] },
@@ -100,11 +109,11 @@ for (const id of WALL){
   const s = SHARDS[id]; s.id = id; s.bg = document.createElement("canvas");
   // eigen beeld? zet /shards/<id>.jpg in public/shards; anders tekenen we een placeholder
   s.image = new Image(); s.image.onload = () => drawScene(); s.image.onerror = () => {}; s.image.src = `/shards/${id}.jpg`;
-  // slaapzaal heeft een tweede beeld: dezelfde kamer met open luiken
+  // foute versie: dezelfde kamer met het ding van nu erin (public/shards/<id>-fout.jpg). Ontbreekt ze, dan tekenen we een placeholder.
   const extra = (name) => { const im = new Image(); im.onerror = () => {}; im.src = `/shards/${name}.jpg`; return im; };
-  if (id === "slaapzaal") s.open = extra("slaapzaal-open");
-  // poort: dicht → open (klas van vandaag) → licht aan
-  if (id === "poort"){ s.open = extra("poort-open"); s.licht = extra("poort-licht"); }
+  s.fout = extra(`${id}-fout`);
+  // poort: dicht (badgelezer) → open (klas van vandaag) → toen (kloosterbinnenplaats)
+  if (id === "poort"){ s.open = extra("poort-open"); s.toen = extra("poort-toen"); }
 }
 function layoutShards(){
   const gap = W * 0.018, sc = CFG.poortScale, a = CFG.shardAspect;
@@ -269,11 +278,7 @@ function drawScene(){
     });
     g.save(); shardPath(g, s); g.strokeStyle = "rgba(255,244,228,.5)"; g.lineWidth = 1.5; g.stroke(); g.restore();
   }
-  // kalibratiekruis: midden van de muur = midden van de poort
-  g.strokeStyle = "rgba(255,200,120,.6)"; g.lineWidth = 2;
-  const cx = W/2, cy = H/2, sz = Math.min(W, H) * 0.025;
-  g.beginPath(); g.moveTo(cx-sz, cy); g.lineTo(cx+sz, cy); g.moveTo(cx, cy-sz); g.lineTo(cx, cy+sz); g.stroke();
-  g.beginPath(); g.arc(cx, cy, sz*0.6, 0, Math.PI*2); g.stroke();
+  // geen kalibratiekruis meer: de QR-code (links onderaan) is het richtpunt
 }
 
 // ---------- dynamische delen van de kamers (elke frame) ----------
@@ -297,49 +302,111 @@ function candle(g, x, y, s, lit, t){
 }
 function U(s, u){ return u * s.w; } function V(s, v){ return v * s.h; }
 // echt beeld in public/shards? Dan staan kaarsen en godslamp al in het beeld en tekenen we enkel de vlammen
-const hasImage = (s) => !!(s.image && s.image.complete && s.image.naturalWidth);
+const hasImage = (s) => !!(s && s.image && s.image.complete && s.image.naturalWidth);
+const hasImg = (im) => !!(im && im.complete && im.naturalWidth);
 
-const anim = { zuster:-1e9, duiven:-1e9, wind:-1e9, poortOpenT:-1e9 };
+// ---------- de fouten uit het heden ----------
+// Elke kamer heeft één ding van nu: koud, wit, elektrisch licht. Is er een <kamer>-fout.jpg, dan vloeit dat
+// beeld over het juiste beeld. Anders tekenen we hier een eenvoudige placeholder (tl, schoolbel, ventilator,
+// digibord, badgelezer) met dezelfde koude gloed, zodat het spel speelbaar is voor de echte beelden er zijn.
+const COLD = "190,215,255"; // rgb van het koude licht
+const anim = { sparks: [], fixA: {}, climaxT: 0 };
+let FDT = 0.016;            // tijd sinds de vorige frame (s), voor het overvloeien
+function ease(key, target, up, down){
+  const cur = anim[key] == null ? target : anim[key];
+  return (anim[key] = cur + (target - cur) * Math.min(1, FDT * (target > cur ? up : down)));
+}
+// tl-licht flikkert onregelmatig, niet ritmisch
+function tlFlicker(now, seed){
+  const a = Math.sin(now / 47 + seed) * Math.sin(now / 131 + seed * 2), b = Math.sin(now / 997 + seed);
+  return b > 0.92 ? 0.25 + 0.75 * (a > 0 ? 1 : 0.2) : 0.85 + 0.15 * a;
+}
+function coldGlow(g, x, y, r, a){
+  if (a <= 0.01) return;
+  const gg = g.createRadialGradient(x, y, 0, x, y, r);
+  gg.addColorStop(0, `rgba(${COLD},${0.55 * a})`); gg.addColorStop(0.35, `rgba(${COLD},${0.22 * a})`); gg.addColorStop(1, `rgba(${COLD},0)`);
+  g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = gg; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore();
+}
+function drawWrongPlaceholder(g, s, el, a, now){
+  const x = U(s, el.u), y = V(s, el.v), w = s.w;
+  g.save(); g.globalAlpha = Math.max(0, Math.min(1, a));
+  if (el.kind === "tl"){ // tl-armatuur: grijze bak met een witte buis
+    g.fillStyle = "#6d6f72"; g.fillRect(x - w*0.17, y - w*0.022, w*0.34, w*0.044);
+    g.fillStyle = "#f4f8ff"; g.fillRect(x - w*0.155, y - w*0.008, w*0.31, w*0.016);
+  } else if (el.kind === "schoolbel"){ // rode ronde elektrische bel met klepel en wit lampje
+    g.fillStyle = "#5a5a5a"; g.fillRect(x - w*0.012, y - w*0.07, w*0.024, w*0.04);
+    const rg = g.createRadialGradient(x - w*0.015, y - w*0.015, 0, x, y, w*0.055); rg.addColorStop(0, "#e85a4a"); rg.addColorStop(1, "#8a1d14");
+    g.fillStyle = rg; g.beginPath(); g.arc(x, y, w*0.05, 0, Math.PI*2); g.fill();
+    g.fillStyle = "#3a3a3a"; g.beginPath(); g.arc(x + w*0.04, y + w*0.04, w*0.012, 0, Math.PI*2); g.fill();
+    g.fillStyle = "#ffffff"; g.beginPath(); g.arc(x, y - w*0.055, w*0.007, 0, Math.PI*2); g.fill();
+  } else if (el.kind === "ventilator"){ // staande ventilator: kooi, draaiende bladen, voet, blauw lampje
+    g.strokeStyle = "#9aa3ad"; g.lineWidth = Math.max(1, w*0.008);
+    g.beginPath(); g.moveTo(x, y + w*0.07); g.lineTo(x, y + w*0.2); g.moveTo(x - w*0.05, y + w*0.2); g.lineTo(x + w*0.05, y + w*0.2); g.stroke();
+    g.beginPath(); g.arc(x, y, w*0.07, 0, Math.PI*2); g.stroke();
+    g.fillStyle = "rgba(220,230,240,.75)";
+    for (let k = 0; k < 3; k++){ const an = now / 60 + k * 2.094; g.beginPath(); g.ellipse(x + Math.cos(an) * w*0.035, y + Math.sin(an) * w*0.035, w*0.03, w*0.014, an, 0, Math.PI*2); g.fill(); }
+    g.fillStyle = "#6fb6ff"; g.beginPath(); g.arc(x + w*0.02, y + w*0.19, w*0.006, 0, Math.PI*2); g.fill();
+  } else if (el.kind === "digibord"){ // digibord voor het raam: koud schermlicht met vage blokken (geen tekst)
+    const bw = w*0.36, bh = w*0.27;
+    g.fillStyle = "#2b2f36"; g.fillRect(x - bw/2 - w*0.01, y - bh/2 - w*0.01, bw + w*0.02, bh + w*0.02);
+    const sg = g.createLinearGradient(0, y - bh/2, 0, y + bh/2); sg.addColorStop(0, "#dfeaff"); sg.addColorStop(1, "#8fb2e6");
+    g.fillStyle = sg; g.fillRect(x - bw/2, y - bh/2, bw, bh);
+    g.fillStyle = "rgba(60,90,140,.35)"; g.fillRect(x - bw*0.4, y - bh*0.36, bw*0.5, bh*0.1);
+    for (let k = 0; k < 4; k++) g.fillRect(x - bw*0.4, y - bh*0.12 + k * bh*0.13, bw*(0.7 - (k % 2) * 0.2), bh*0.05);
+  } else if (el.kind === "badge"){ // badgelezer: klein donker kastje met een rood (of groen) ledje
+    g.fillStyle = "#26282b"; g.fillRect(x - w*0.022, y - w*0.035, w*0.044, w*0.07);
+    g.fillStyle = "#3a3d42"; g.fillRect(x - w*0.015, y - w*0.02, w*0.03, w*0.03);
+    g.fillStyle = (game.world.poort.openUntil > game.now()) ? "#4dff88" : "#ff3030"; g.beginPath(); g.arc(x, y + w*0.022, w*0.006, 0, Math.PI*2); g.fill();
+  }
+  g.restore();
+}
+// help-niveau per kamer (komt van het spel): hoe langer je vastzit, hoe harder de fout flikkert en zoemt
+function helpLevel(room){ const gl = glowUntil[room]; return gl && performance.now() < gl.until ? gl.level : 0; }
+
+// teken de fout (of het juiste beeld) in een kamer. alpha = hoeveel van de fout er nog te zien is (0 = juist)
+function drawWrong(g, s, room, el, now, img){
+  const Wd = game.world, R = Wd.rooms[room], C = Wd.climax;
+  let a = 1 - ease("fixA_" + room, R.fixedUntil > game.now() ? 1 : 0, 2.2, 0.5);
+  // Lee twijfelt: hoe langer iemand zijn vlam erop houdt, hoe vaker het beeld wegspringt naar het juiste
+  if (R.doubt > 0 && Math.random() < 0.15 + R.doubt * 0.55) a *= 0.12;
+  // overbelasting: alle kamers springen wild heen en weer tussen toen en nu
+  if (C && C.phase === "overbelast") a = Math.random() < 0.5 ? 1 : 0;
+  if (C && C.phase === "vol") a = Math.max(a, 0.35 + 0.3 * Math.random());
+  if (a <= 0.01) return 0;
+  const fout = img || s.fout;
+  if (hasImg(fout)){ g.save(); g.globalAlpha = a; g.drawImage(fout, 0, 0, s.w, s.h); g.restore(); }
+  else drawWrongPlaceholder(g, s, el, a, now);
+  // subtiele fouten (glow < 1) krijgen een kleinere gloed; vastlopen maakt ze toch duidelijker
+  const lvl = helpLevel(room), fl = tlFlicker(now, room.length * 1.7) * (1 + lvl * 0.15), gw = el.glow == null ? 1 : el.glow;
+  coldGlow(g, U(s, el.u), V(s, el.v), s.w * (el.r * 2.2 + 0.08 * gw) * (1 + lvl * 0.12), a * fl * (0.8 * gw + lvl * 0.15));
+  return a;
+}
+
 function drawDynamic(now){
-  const Wd = game.world, R = LG.ROOMS;
-  // gang: godslamp + wandkaarsen + schim van een zuster
+  const Wd = game.world, R = LG.ROOMS, gnow = game.now();
+  // gang: godslamp + wandkaarsen (branden als de gang hersteld is) + de tl
   inShard(ctx, SHARDS.gang, (g, w, h) => {
     const s = SHARDS.gang, gl = R.gang.godslamp, real = hasImage(s);
     if (real){
-      // lantaarn uit het beeld: zacht rood flakkeren in het glas
       const fl = 0.55 + 0.25 * Math.sin(now / 120) + 0.1 * Math.sin(now / 37);
       const rg = g.createRadialGradient(U(s,gl.u), V(s,gl.v), 0, U(s,gl.u), V(s,gl.v), w*0.05);
       rg.addColorStop(0, `rgba(255,80,50,${0.55*fl})`); rg.addColorStop(1, "rgba(255,60,40,0)");
       g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = rg; g.fillRect(U(s,gl.u) - w*0.06, V(s,gl.v) - w*0.06, w*0.12, w*0.12); g.restore();
-      // kaarsen staan in het beeld: enkel de vlam op de lont
-      R.gang.candles.forEach((c, i) => {
-        if (Wd.gang.candles[i].litUntil <= game.now()) return;
-        const k = c.wick || c, sc = c.s || 1;
-        flameGlyph(g, U(s,k.u), V(s,k.v), w*0.045*sc, now, { color:"#ffb347" });
-      });
+      // de kaarsen branden al in het beeld: het donker laat ze pas zien als de gang hersteld is (gaten in drawFrame)
     } else {
       g.strokeStyle = "rgba(120,90,60,.8)"; g.lineWidth = 2; g.beginPath(); g.moveTo(U(s,gl.u), 0); g.lineTo(U(s,gl.u), V(s,gl.v) - w*0.04); g.stroke();
       g.fillStyle = "rgba(160,40,30,.9)"; g.beginPath(); g.arc(U(s,gl.u), V(s,gl.v), w*0.035, 0, Math.PI*2); g.fill();
       flameGlyph(g, U(s,gl.u), V(s,gl.v) - w*0.01, w*0.03, now, { color:"#ff6a3a" });
-      R.gang.candles.forEach((c, i) => candle(g, U(s,c.u), V(s,c.v) - w*0.03, w*0.07, Wd.gang.candles[i].litUntil > game.now(), now));
+      R.gang.candles.forEach((c, i) => candle(g, U(s,c.u), V(s,c.v) - w*0.03, w*0.07, Wd.gang.candles[i].litUntil > gnow, now));
     }
-    const za = (now - anim.zuster) / 5000;
-    if (za >= 0 && za < 1){
-      const x = w*(0.5 + 0.1*za), y = h*(0.72 - 0.25*za), sz = w*(0.16 - 0.08*za);
-      g.fillStyle = `rgba(200,195,185,${0.45 * Math.sin(za*Math.PI)})`;
-      g.beginPath(); g.ellipse(x, y - sz*0.9, sz*0.22, sz*0.25, 0, 0, Math.PI*2); g.fill();
-      g.beginPath(); g.moveTo(x - sz*0.35, y + sz*0.6); g.quadraticCurveTo(x, y - sz*1.1, x + sz*0.35, y + sz*0.6); g.fill();
-    }
+    drawWrong(g, s, "gang", R.gang.wrong, now);
   });
-  // toren: klok, touw, spinnenweb, duiven
+  // toren: de klok slaat één keer als de schoolbel eruit is
   inShard(ctx, SHARDS.toren, (g, w, h) => {
-    const s = SHARDS.toren, T = Wd.toren, b = R.toren.bell, rp = R.toren.rope, web = R.toren.web;
-    const ringA = (now - T.ringT) / 3000, swing = ringA >= 0 && ringA < 1 ? Math.sin(ringA * 18) * 0.35 * (1 - ringA) : 0;
-    const real = hasImage(s);
-    if (real && ringA >= 0 && ringA < 1){
-      // geschilderde klok: de hele toren trilt mee, licht golft over het brons, stof valt van de balken
-      const k = (1 - ringA), dx = Math.sin(now / 21) * w * 0.006 * k, dy = Math.cos(now / 27) * w * 0.004 * k;
-      g.drawImage(s.bg, dx, dy, w, h);
+    const s = SHARDS.toren, b = R.toren.bell, ringA = (gnow - Wd.toren.ringT) / 3000;
+    if (ringA >= 0 && ringA < 1){
+      const k = 1 - ringA, dx = Math.sin(now / 21) * w * 0.006 * k, dy = Math.cos(now / 27) * w * 0.004 * k;
+      if (hasImage(s)) g.drawImage(s.bg, dx, dy, w, h);
       const pulse = Math.max(0, Math.sin(ringA * 18)) * k;
       const bg2 = g.createRadialGradient(U(s,b.u), V(s,b.v), 0, U(s,b.u), V(s,b.v), w*0.3);
       bg2.addColorStop(0, `rgba(255,200,120,${0.35*pulse})`); bg2.addColorStop(1, "rgba(255,200,120,0)");
@@ -349,154 +416,128 @@ function drawDynamic(now){
         g.fillStyle = `rgba(210,200,185,${0.5*k})`; g.fillRect(x, y, 2, 2);
       }
     }
-    if (!real){
-    g.save(); g.translate(U(s,b.u), V(s,b.v) - w*0.12); g.rotate(swing);
-    const bg = g.createLinearGradient(-w*0.15, 0, w*0.15, 0); bg.addColorStop(0, "#5a4220"); bg.addColorStop(0.5, "#b08a46"); bg.addColorStop(1, "#4a3418");
-    // klok: ronde kroon, uitlopende flanken en een dikke rand onderaan
-    g.fillStyle = bg; g.beginPath();
-    g.moveTo(-w*0.09, w*0.05); g.bezierCurveTo(-w*0.09, -w*0.06, w*0.09, -w*0.06, w*0.09, w*0.05);
-    g.bezierCurveTo(w*0.1, w*0.14, w*0.13, w*0.19, w*0.18, w*0.22);
-    g.lineTo(-w*0.18, w*0.22);
-    g.bezierCurveTo(-w*0.13, w*0.19, -w*0.1, w*0.14, -w*0.09, w*0.05); g.fill();
-    g.fillStyle = "#6a4c22"; g.beginPath(); g.ellipse(0, w*0.22, w*0.18, w*0.025, 0, 0, Math.PI*2); g.fill();
-    g.fillStyle = "#3a2810"; g.beginPath(); g.arc(0, w*0.235, w*0.025, 0, Math.PI*2); g.fill(); // klepel
-    g.strokeStyle = "#2a1d10"; g.lineWidth = w*0.02; g.beginPath(); g.arc(0, -w*0.05, w*0.035, Math.PI, 0); g.stroke(); // ophanging
-    g.restore();
-    // touw (zwaait mee als iemand trekt)
-    let pull = 0; for (const q of game.players.values()) if (game.roomOf(q) === "toren" && q.grab) pull = Math.max(pull, q.progress);
-    g.strokeStyle = "#a88a5a"; g.lineWidth = w*0.018;
-    g.beginPath(); g.moveTo(U(s,b.u), V(s,b.v) + w*0.07); g.quadraticCurveTo(U(s,rp.u) + swing*w*0.2, V(s,rp.v), U(s,rp.u), V(s, 0.88 + pull*0.08)); g.stroke();
-    }
-    // spinnenweb (verdwijnt als het weggebrand is)
-    if (T.webGoneUntil <= game.now()){
-      const burn = T.webBurn, cx = U(s,web.u), cy = V(s,web.v), r = real ? w*(web.r + 0.03) : w*0.2;
-      g.strokeStyle = `rgba(220,220,230,${0.55 * (1 - burn)})`; g.lineWidth = 1.2;
-      for (let k = 0; k < 8; k++){ const a = k / 8 * Math.PI * 2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a)*r, cy + Math.sin(a)*r); g.stroke(); }
-      for (let rr = 1; rr <= 4; rr++){ g.beginPath(); for (let k = 0; k <= 8; k++){ const a = k / 8 * Math.PI * 2, x = cx + Math.cos(a)*r*rr/4, y = cy + Math.sin(a)*r*rr/4; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
-      if (burn > 0){ g.fillStyle = `rgba(255,140,40,${0.6*burn})`; g.beginPath(); g.arc(cx, cy, r*burn, 0, Math.PI*2); g.fill(); }
-    }
-    const da = (now - anim.duiven) / 3500;
-    if (da >= 0 && da < 1) for (let k = 0; k < 7; k++){
-      const x = w*(0.2 + k*0.1) + Math.sin(k*3 + da*6)*w*0.05, y = h*(0.5 - da*0.6 - k*0.02);
-      g.fillStyle = `rgba(230,225,215,${0.8*(1-da)})`; g.beginPath(); g.moveTo(x - w*0.03, y); g.quadraticCurveTo(x, y - w*0.03*Math.abs(Math.sin(da*40 + k)), x + w*0.03, y); g.quadraticCurveTo(x, y + w*0.01, x - w*0.03, y); g.fill();
-    }
+    drawWrong(g, s, "toren", R.toren.wrong, now);
   });
-  // slaapzaal: raam met luiken + grendel + stof
-  inShard(ctx, SHARDS.slaapzaal, (g, w, h) => {
-    const s = SHARDS.slaapzaal, S = Wd.slaapzaal, win = R.slaapzaal.window, gr = R.slaapzaal.grendel;
-    const ww = w*0.4, wh = h*0.3, wx = U(s,win.u) - ww/2, wy = V(s,win.v) - wh/2;
-    const open = S.shutterUntil > game.now();
-    let sweep = 0; for (const q of game.players.values()) if (game.roomOf(q) === "slaapzaal" && q.grab) sweep = Math.max(sweep, q.progress);
-    const o = open ? 1 : sweep * 0.5;
-    if (hasImage(s)){
-      // twee geschilderde beelden: nacht (dicht) vloeit over naar ochtend (open). Tijdens het duwen al een beetje.
-      const target = open ? 1 : sweep * 0.35, dt = Math.min(0.1, (now - (anim.slaapT || now)) / 1000);
-      anim.slaapT = now;
-      anim.slaapA = (anim.slaapA || 0) + (target - (anim.slaapA || 0)) * Math.min(1, dt * (target > (anim.slaapA || 0) ? 1.6 : 0.6));
-      if (anim.slaapA > 0.003 && hasImage({ image: s.open })){ g.save(); g.globalAlpha = anim.slaapA; g.drawImage(s.open, 0, 0, w, h); g.restore(); }
-      // grendel: kort warm glinsteren en rammelen als hij losschiet
-      const ga = (game.now() - (S.grendelUntil - game.cfg.grendelMs)) / 1500;
-      if (ga >= 0 && ga < 1){
-        const gx = U(s,gr.u) + Math.sin(now / 25) * w * 0.004 * (1 - ga), gy = V(s,gr.v);
-        const gg = g.createRadialGradient(gx, gy, 0, gx, gy, w*0.06);
-        gg.addColorStop(0, `rgba(255,220,160,${0.7*(1-ga)})`); gg.addColorStop(1, "rgba(255,220,160,0)");
-        g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = gg; g.fillRect(gx - w*0.06, gy - w*0.06, w*0.12, w*0.12); g.restore();
-      }
-      const wa = (now - anim.wind) / 4000;
-      if (wa >= 0 && wa < 1) for (let k = 0; k < 40; k++){ // stof dwarrelt in het ochtendlicht
-        const x = U(s,win.u) + (((k * 97) % 100) / 100 - 0.5) * w * 0.4 + Math.sin(now / 700 + k) * w * 0.02;
-        const y = V(s,win.v) + (((k * 53) % 100) / 100) * h * 0.45 + wa * h * 0.05;
-        g.fillStyle = `rgba(255,235,200,${0.5*Math.sin(wa*Math.PI)})`; g.fillRect(x, y, 2, 2);
-      }
-      return;
-    }
-    const sky = g.createLinearGradient(0, wy, 0, wy + wh); sky.addColorStop(0, "#ffe2a8"); sky.addColorStop(1, "#f6b875");
-    g.fillStyle = open ? sky : "#1a120c"; g.fillRect(wx, wy, ww, wh);
-    if (open){ // ochtendlicht valt binnen
-      g.fillStyle = "rgba(255,220,160,.18)"; g.beginPath(); g.moveTo(wx, wy + wh); g.lineTo(wx + ww, wy + wh); g.lineTo(w*0.9, h); g.lineTo(w*0.05, h); g.fill();
-    }
-    g.fillStyle = "#5a3d24"; g.strokeStyle = "#2a1a10"; g.lineWidth = 2;
-    const lw = ww/2 * (1 - o*0.85);
-    g.fillRect(wx, wy, lw, wh); g.strokeRect(wx, wy, lw, wh);
-    g.fillRect(wx + ww - lw, wy, lw, wh); g.strokeRect(wx + ww - lw, wy, lw, wh);
-    // grendel: verstopt (donker), los = verschoven
-    const loose = S.grendelUntil > game.now() || open;
-    g.fillStyle = "rgba(110,100,90,.55)"; g.fillRect(U(s,gr.u) - w*0.04 + (loose ? w*0.05 : 0), V(s,gr.v) - w*0.012, w*0.08, w*0.024);
-    const wa = (now - anim.wind) / 4000;
-    if (wa >= 0 && wa < 1) for (let k = 0; k < 40; k++){
-      const x = (k * 97 % 100) / 100 * w + wa * w * 0.8, y = ((k * 53 % 100) / 100) * h * 0.9;
-      g.fillStyle = `rgba(230,215,190,${0.35*(1-wa)})`; g.fillRect(x % w, y, 2, 2);
-    }
-  });
-  // kapel: glasraam met de kleuren van alle bezoekers + altaarkaarsen
+  // slaapzaal: de ventilator tussen de bedden
+  inShard(ctx, SHARDS.slaapzaal, (g, w, h) => { drawWrong(g, SHARDS.slaapzaal, "slaapzaal", R.slaapzaal.wrong, now); });
+  // kapel: glasraam met de kleuren van alle bezoekers + altaarkaarsen; het digibord ligt erover tot het weg is
   inShard(ctx, SHARDS.kapel, (g, w, h) => {
     const s = SHARDS.kapel;
     if (hasImage(s)){
-      // geschilderd raam: elk stukje glas krijgt de kleur van een bezoeker (tint over het glas, lood blijft zichtbaar)
       const poly = (pts) => { g.beginPath(); pts.forEach(([u, v], k) => k ? g.lineTo(U(s,u), V(s,v)) : g.moveTo(U(s,u), V(s,v))); g.closePath(); };
       const P = R.kapel.panes, glow = 0.85 + 0.15 * Math.sin(now / 900);
       g.save();
       P.forEach((pts, i) => { const col = Wd.panes[i]; if (!col) return; poly(pts); g.globalCompositeOperation = "multiply"; g.fillStyle = col; g.fill(); g.globalCompositeOperation = "lighter"; g.fillStyle = hexA(col, 0.22 * glow); g.fill(); });
-      // wie stilhoudt, ziet zijn eigen stukje al oplichten
+      // wie in de kapel twijfelt, ziet zijn eigen stukje al oplichten
       let best = null; for (const q of game.players.values()) if (game.roomOf(q) === "kapel" && q.progress > 0 && (!best || q.progress > best.progress)) best = q;
-      if (best){
+      if (best && best.pane < 0){
         const i = Wd.panes.length < P.length ? Wd.panes.length : (Wd.panesWrap || 0) % P.length;
         poly(P[i]); g.globalCompositeOperation = "lighter"; g.fillStyle = hexA(best.color || "#ffcf8a", 0.6 * best.progress * glow); g.fill();
       }
       g.restore();
-      R.kapel.altar.forEach((c, i) => { if (Wd.kapel.altar[i].litUntil > game.now()){ const k = c.wick || c; flameGlyph(g, U(s,k.u), V(s,k.v), w*0.035, now, { color:"#ffb347" }); } });
-      return;
+      // de altaarkaarsen branden al in het beeld (het donker laat ze zien na de fix)
+    } else {
+      const gl = R.kapel.glass, cx = U(s,gl.u), cy = V(s,gl.v), rw = w*0.21, rh = h*0.2, n = game.cfg.panes, cols = 4, rows = Math.ceil(n / cols);
+      g.save(); g.beginPath(); g.moveTo(cx - rw, cy + rh); g.lineTo(cx - rw, cy - rh*0.4); g.quadraticCurveTo(cx, cy - rh*1.6, cx + rw, cy - rh*0.4); g.lineTo(cx + rw, cy + rh); g.closePath(); g.clip();
+      for (let i = 0; i < n; i++){
+        const c = i % cols, r = Math.floor(i / cols), x = cx - rw + c * (2*rw/cols), y = cy - rh*1.3 + r * (2.3*rh/rows), col = Wd.panes[i];
+        g.fillStyle = col ? hexA(col, .85) : "rgba(120,120,125,.45)"; g.fillRect(x + 1.5, y + 1.5, 2*rw/cols - 3, 2.3*rh/rows - 3);
+      }
+      g.restore();
+      R.kapel.altar.forEach((c, i) => candle(g, U(s,c.u), V(s,c.v) - w*0.05, w*0.07, Wd.kapel.altar[i].litUntil > gnow, now));
     }
-    const gl = R.kapel.glass, cx = U(s,gl.u), cy = V(s,gl.v), rw = w*0.21, rh = h*0.2;
-    const n = game.cfg.panes, cols = 4, rows = Math.ceil(n / cols);
-    g.save(); g.beginPath(); g.moveTo(cx - rw, cy + rh); g.lineTo(cx - rw, cy - rh*0.4); g.quadraticCurveTo(cx, cy - rh*1.6, cx + rw, cy - rh*0.4); g.lineTo(cx + rw, cy + rh); g.closePath(); g.clip();
-    for (let i = 0; i < n; i++){
-      const c = i % cols, r = Math.floor(i / cols), x = cx - rw + c * (2*rw/cols), y = cy - rh*1.3 + r * (2.3*rh/rows);
-      const col = Wd.panes[i];
-      g.fillStyle = col ? hexA(col, .85) : "rgba(120,120,125,.45)";
-      g.fillRect(x + 1.5, y + 1.5, 2*rw/cols - 3, 2.3*rh/rows - 3);
-    }
-    g.restore();
-    R.kapel.altar.forEach((c, i) => candle(g, U(s,c.u), V(s,c.v) - w*0.05, w*0.07, Wd.kapel.altar[i].litUntil > game.now(), now));
+    drawWrong(g, s, "kapel", R.kapel.wrong, now);
   });
-  // poort: twee deuren die opengaan, daarachter het klaslokaal en de schakelaar
+  // poort: dicht met badgelezer → open met een klaslokaal van vandaag → het lokaal eruit: de kloosterbinnenplaats
   inShard(ctx, SHARDS.poort, (g, w, h) => {
-    const s = SHARDS.poort, P = Wd.poort, sw = R.poort.switch;
-    const openNow = P.openUntil > game.now();
-    let push = 0; for (const q of game.players.values()) if (game.roomOf(q) === "poort" && !q.poortOpen) push = Math.max(push, q.progress);
-    if (openNow && anim.poortOpenT < 0) anim.poortOpenT = now;
-    if (!openNow) anim.poortOpenT = -1e9;
-    const op = openNow ? Math.min(1, (now - anim.poortOpenT) / 1500) : push * 0.12;
-    if (hasImage(s) && hasImage({ image: s.open })){
-      // geschilderd: warm licht door de kier tijdens het duwen, dan vloeit de open poort over, en daarna het licht
-      const dt = Math.min(0.1, (now - (anim.poortT || now)) / 1000); anim.poortT = now;
-      const ease = (k, target, up, down) => (anim[k] = (anim[k] || 0) + (target - (anim[k] || 0)) * Math.min(1, dt * (target > (anim[k] || 0) ? up : down)));
-      const oA = ease("poortA", openNow ? 1 : 0, 1.8, 0.8), lA = ease("lichtA", P.lampOn ? 1 : 0, 5, 0.8);
-      if (!openNow && push > 0){ // de kier tussen de deuren gloeit op
-        const x = U(s, 0.497), cg = g.createLinearGradient(x - w*0.04, 0, x + w*0.04, 0);
-        cg.addColorStop(0, "rgba(255,190,110,0)"); cg.addColorStop(0.5, `rgba(255,200,120,${0.6*push})`); cg.addColorStop(1, "rgba(255,190,110,0)");
-        g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = cg; g.fillRect(x - w*0.04, V(s,0.24), w*0.08, V(s,0.56)); g.restore();
-      }
-      if (oA > 0.003){ g.save(); g.globalAlpha = oA; g.drawImage(s.open, 0, 0, w, h); g.restore(); }
-      if (lA > 0.003 && hasImage({ image: s.licht })){ g.save(); g.globalAlpha = lA * oA; g.drawImage(s.licht, 0, 0, w, h); g.restore(); }
-      if (openNow && !P.lampOn && oA > 0.8){ // de schakelaar wenkt zachtjes
-        const pl = 0.5 + 0.5 * Math.sin(now / 400), sx = U(s,sw.u), sy = V(s,sw.v), sg = g.createRadialGradient(sx, sy, 0, sx, sy, w*0.05);
-        sg.addColorStop(0, `rgba(255,240,210,${0.35*pl})`); sg.addColorStop(1, "rgba(255,240,210,0)");
-        g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = sg; g.fillRect(sx - w*0.05, sy - w*0.05, w*0.1, w*0.1); g.restore();
-      }
-      return;
+    const s = SHARDS.poort, P = Wd.poort, open = P.openUntil > gnow, toen = P.klasGone || Wd.rooms.poort.fixedUntil > gnow;
+    const oA = ease("poortA", open || toen ? 1 : 0, 1.6, 0.8), tA = ease("toenA", toen ? 1 : 0, 2.2, 0.6);
+    if (oA > 0.003){
+      g.save(); g.globalAlpha = oA;
+      if (hasImg(s.open)) g.drawImage(s.open, 0, 0, w, h); else drawClassroom(g, w, h, true);
+      g.restore();
     }
-    drawClassroom(g, w, h, P.lampOn);
-    if (openNow){ // schakelaar
-      g.fillStyle = P.lampOn ? "#f3efe6" : "#c9c2b5"; g.fillRect(U(s,sw.u) - w*0.025, V(s,sw.v) - w*0.04, w*0.05, w*0.08);
-      g.fillStyle = "#555"; g.fillRect(U(s,sw.u) - w*0.008, V(s,sw.v) - (P.lampOn ? w*0.03 : 0), w*0.016, w*0.03);
+    // stap 1: de badgelezer (zolang de poort dicht is)
+    if (!open && !toen) drawWrong(g, s, "poort", R.poort.wrong, now);
+    // stap 2: het lokaal zelf is de fout (koud tl-licht achter de poort)
+    if (open && !toen){
+      const k = R.poort.klas, d = Wd.rooms.poort.doubt;
+      let a = oA; if (d > 0 && Math.random() < 0.15 + d * 0.55) a *= 0.2;
+      coldGlow(g, U(s,k.u), V(s,k.v) - h*0.05, w*0.5, a * tlFlicker(now, 3) * (0.9 + helpLevel("poort") * 0.15));
+      if (d > 0 && hasImg(s.toen) && Math.random() < d * 0.6){ g.save(); g.globalAlpha = 0.8; g.drawImage(s.toen, 0, 0, w, h); g.restore(); }
     }
-    const dw = w*0.34 * (1 - op*0.9);
-    g.fillStyle = "#4a3220"; g.strokeStyle = "#20150c"; g.lineWidth = 3;
-    g.fillRect(w*0.16, h*0.3, dw, h*0.65); g.strokeRect(w*0.16, h*0.3, dw, h*0.65);
-    g.fillRect(w*0.84 - dw, h*0.3, dw, h*0.65); g.strokeRect(w*0.84 - dw, h*0.3, dw, h*0.65);
-    if (!openNow){ g.fillStyle = "rgba(255,200,120,.5)"; g.fillRect(w*0.497, h*0.55, w*0.006, h*0.06); } // kier: teaser
+    // het lokaal is eruit: wat er vroeger achter de poort lag (of, zonder beeld, warm donker)
+    if (tA > 0.003){
+      g.save(); g.globalAlpha = tA;
+      if (hasImg(s.toen)) g.drawImage(s.toen, 0, 0, w, h);
+      else { const k = R.poort.klas, x = U(s,k.u), y = V(s,k.v), gg = g.createRadialGradient(x, y, 0, x, y, w*0.4);
+        gg.addColorStop(0, "rgba(60,40,22,.95)"); gg.addColorStop(1, "rgba(20,14,9,.95)"); g.fillStyle = gg;
+        g.beginPath(); g.moveTo(w*0.2, h*0.92); g.lineTo(w*0.2, h*0.4); g.quadraticCurveTo(w*0.5, h*0.12, w*0.8, h*0.4); g.lineTo(w*0.8, h*0.92); g.fill();
+        flameGlyph(g, w*0.42, h*0.55, w*0.03, now, { color:"#ffb347" }); flameGlyph(g, w*0.6, h*0.5, w*0.025, now, { color:"#ffb347" }); }
+      g.restore();
+    }
   });
+  drawMissing();
+}
+
+// ---------- nog niet heel: ontbrekende stukken ----------
+// Vaste vlekken per scherf (zelfde zaad = zelfde plek). Hoe meer bezoekers het einde haalden, hoe minder er
+// ontbreken; er blijft er altijd minstens één (Lee wordt nooit meer helemaal zoals vroeger).
+const MISSING = (() => {
+  let z = 5; const rnd = () => (z = (z * 16807) % 2147483647) / 2147483647, out = {};
+  // nooit over iets heen waar het spel om draait (de fout, kaarsen, godslamp, klok, raam, poort)
+  const keep = (id) => { const R = LG.ROOMS[id], l = [];
+    for (const v of Object.values(R)) (Array.isArray(v) ? v : [v]).forEach((e) => { if (e && typeof e.u === "number") l.push(e); });
+    return l; };
+  for (const id of LG.WALL){
+    out[id] = [];
+    const avoid = keep(id);
+    for (let k = 0, tries = 0; k < 5 && tries < 400; tries++){
+      const cu = 0.15 + rnd() * 0.7, cv = 0.12 + rnd() * 0.76, r = 0.035 + rnd() * 0.05, n = 6 + Math.floor(rnd() * 3), pts = [];
+      if (avoid.some((e) => Math.hypot(cu - e.u, (cv - e.v) / CFG.shardAspect) < (e.r || 0.05) + r + 0.04)) continue;
+      k++;
+      for (let i = 0; i < n; i++){ const an = i / n * Math.PI * 2 + rnd() * 0.5, rr = r * (0.55 + rnd() * 0.6); pts.push([cu + Math.cos(an) * rr, cv + Math.sin(an) * rr * 0.75]); }
+      out[id].push(pts);
+    }
+  }
+  return out;
+})();
+function missingCount(){ const f = 1 - game.world.restored / game.cfg.restoreFull; return Math.max(1, Math.ceil(3 * Math.max(0, f))); }
+function drawMissing(){
+  const n = missingCount(), C = game.world.climax;
+  for (const id of LG.WALL){
+    const s = SHARDS[id];
+    inShard(ctx, s, (g) => {
+      g.save(); g.fillStyle = "rgba(6,5,4,.85)"; g.shadowColor = "rgba(0,0,0,1)"; g.shadowBlur = s.w * 0.06;
+      MISSING[id].slice(0, n).forEach((pts) => { g.beginPath(); pts.forEach(([u, v], k) => k ? g.lineTo(U(s,u), V(s,v)) : g.moveTo(U(s,u), V(s,v))); g.closePath(); g.fill(); });
+      // tijdens de overbelasting gloeien de randen van de gaten wit
+      if (C && C.phase === "overbelast"){ g.shadowBlur = 0; g.strokeStyle = `rgba(${COLD},${0.4 + 0.6 * Math.random()})`; g.lineWidth = 2;
+        MISSING[id].slice(0, n).forEach((pts) => { g.beginPath(); pts.forEach(([u, v], k) => k ? g.lineTo(U(s,u), V(s,v)) : g.moveTo(U(s,u), V(s,v))); g.closePath(); g.stroke(); }); }
+      g.restore();
+    });
+  }
+}
+
+// ---------- de vonk: van de fout naar het echte voorwerp in de zaal ----------
+function addSpark(e){
+  const room = e.room, gp = game.players.get(e.id), el = room === "poort" ? LG.ROOMS.poort.klas : LG.ROOMS[room].wrong;
+  const [x, y] = shardPt(SHARDS[room], el.u, el.v), to = CFG.fxSide[e.fx] || [0.5, -0.1];
+  anim.sparks.push({ t0: performance.now(), x, y, tx: to[0] * W, ty: to[1] * H, color: gp && gp.colored ? gp.color : null });
+}
+function drawSparks(now){
+  anim.sparks = anim.sparks.filter((sp) => now - sp.t0 < 1400);
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const sp of anim.sparks){
+    const p = Math.min(1, (now - sp.t0) / 900), mx = (sp.x + sp.tx) / 2, my = Math.min(sp.y, sp.ty) - H * 0.25;
+    for (let k = 0; k < 14; k++){ // kop + staart langs een boog
+      const t = Math.max(0, p - k * 0.025), it = 1 - t, x = it*it*sp.x + 2*it*t*mx + t*t*sp.tx, y = it*it*sp.y + 2*it*t*my + t*t*sp.ty;
+      const r = W * 0.012 * (1 - k / 15) * (p < 1 ? 1 : Math.max(0, 1 - (now - sp.t0 - 900) / 500));
+      const gg = ctx.createRadialGradient(x, y, 0, x, y, r * 3); gg.addColorStop(0, `rgba(${COLD},${0.9 * (1 - k / 14)})`); gg.addColorStop(1, `rgba(${COLD},0)`);
+      ctx.fillStyle = gg; ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+    }
+    if (p < 0.15){ const k = p / 0.15, x = sp.x, y = sp.y; ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, W * 0.02 + k * W * 0.05, 0, Math.PI*2); ctx.stroke(); }
+  }
+  ctx.restore();
 }
 
 // ---------- spelers ----------
@@ -512,6 +553,19 @@ function getP(id, color){
   return p;
 }
 function curPos(p){ return p.pos || ROOM.defaultPos; }
+// De QR-code staat links onderaan de projectie: wie start, staat met zijn gezicht ernaar (hij scande ze net).
+// Haar plek op de muur (meter) = het richtpunt bij het kalibreren.
+function qrPoint(){
+  const r = document.getElementById("qr").getBoundingClientRect();
+  const nx = (r.left + r.width / 2) / W * 2 - 1, ny = 1 - (r.top + r.height / 2) / H * 2;
+  return { x: ROOM.wallCenterX + nx * ROOM.wallWidth / 2, y: ROOM.wallBottom + ROOM.wallHeight / 2 + ny * ROOM.wallHeight / 2 };
+}
+// auto = kalibratie bij het starten (niet gericht): enkel links-rechts; op-neer klopt al t.o.v. de horizon
+function calOffset(pos, yaw, pitch, auto){
+  const off = M.calibrate(pos, yaw, pitch, ROOM, qrPoint());
+  if (auto) off.pitchOff = 0;
+  return off;
+}
 function calPos(p, now){
   const recent = p.posHist.filter(s => now - s.t <= 500);
   if (recent.length < 3) return curPos(p);
@@ -550,11 +604,12 @@ function connect(){
     }
     if (m.t === "pos"){
       const p = getP(m.id);
+      const prevFresh = p.calInfo && p.calInfo.fresh;
       p.pos = { x:m.x, z:Math.max(0.2, m.z) }; p.posT = now; p.posSrc = m.src;
       p.posHist.push({ x:p.pos.x, z:p.pos.z, t:now });
       while (p.posHist.length && now - p.posHist[0].t > 1000) p.posHist.shift();
-      if (p.calInfo && !p.calInfo.fresh && now - p.calInfo.t < 2000){
-        p.off = M.calibrate(p.pos, p.calInfo.yaw, p.calInfo.pitch, ROOM);
+      if (p.calInfo && !prevFresh && now - p.calInfo.t < 2000){
+        p.off = calOffset(p.pos, p.calInfo.yaw, p.calInfo.pitch, p.calInfo.auto);
         p.calInfo.fresh = true;
       }
     }
@@ -563,8 +618,8 @@ function connect(){
       if (typeof m.pitch === "number"){
         p.yaw = m.yaw; p.pitch = m.pitch; p.mode = "ray";
         const st = posState(p, now), fresh = st === "camera" || st === "manual";
-        p.off = M.calibrate(fresh ? calPos(p, now) : curPos(p), p.yaw, p.pitch, ROOM);
-        p.calInfo = { yaw:m.yaw, pitch:m.pitch, t:now, fresh };
+        p.off = calOffset(fresh ? calPos(p, now) : curPos(p), p.yaw, p.pitch, !!m.auto);
+        p.calInfo = { yaw:m.yaw, pitch:m.pitch, t:now, fresh, auto: !!m.auto };
         p.calibrated = true;
         p.x = p.tx = 0; p.y = p.ty = 0;
       }
@@ -573,6 +628,8 @@ function connect(){
     }
     if (m.t === "again"){ const p = getP(m.id); game.join(m.id, p.color); game.again(m.id); }
     if (m.t === "people"){ people = m.list; peopleT = now; }
+    if (m.t === "calib"){ calib.on = !!m.on; calib.t = now; calib.sentT = 0; document.getElementById("qr").style.visibility = calib.on ? "hidden" : ""; }
+    if (m.t === "trackerinfo"){ trackerInfo = m.text; log("tracker: " + m.text); }
     if (m.t === "idle"){ const p = players.get(m.id); if (p){ p.last = 0; p.hold = false; } }
     if (m.t === "tap"){ const p = players.get(m.id); if (p){ p.tapFlash = now; game.tap(m.id); } }
   };
@@ -582,47 +639,58 @@ setInterval(() => { for (const p of players.values()){ p.hz = p.msgs; p.msgs = 0
 setInterval(() => send({ t:"ping", c: 0 }), 60000);
 
 // ---------- gebeurtenissen van het spel ----------
-const fxState = { lamp:false, wind:false, bel:false };
+const fxState = Object.fromEntries(LG.FX_NAMES.map((n) => [n, false]));
 const fxLog = [];
+function log(msg){ fxLog.unshift(`${new Date().toLocaleTimeString()} ${msg}`); }
+function sendFx(name, on){
+  fxState[name] = on; send({ t:"fx", name, on });
+  log(`fx ${name} ${on ? "AAN" : "uit"}`);
+  if (name === "bel" && on) setTimeout(() => { fxState.bel = false; send({ t:"fx", name:"bel", on:false }); }, 2500);
+}
 function handleEvents(evs, now){
   for (const e of evs){
     if (e.kind === "phone") send(Object.assign({}, e.msg, { to: e.to }));
-    else if (e.kind === "fx"){
-      fxState[e.name] = e.on; send({ t:"fx", name:e.name, on:e.on });
-      fxLog.unshift(`${new Date().toLocaleTimeString()} fx ${e.name} ${e.on ? "AAN" : "uit"}`);
-      if (e.name === "bel" && e.on) setTimeout(() => { fxState.bel = false; send({ t:"fx", name:"bel", on:false }); }, 2500);
-    }
+    else if (e.kind === "fx") sendFx(e.name, e.on);
     else if (e.kind === "sound") playSound(e.name);
     else if (e.kind === "pane"){ panes = game.world.panes.slice(); try { localStorage.setItem("lee-panes", JSON.stringify(panes)); } catch {} }
-    else if (e.kind === "complete"){
-      fxLog.unshift(`${new Date().toLocaleTimeString()} ${e.id} klaar met ${e.room}`);
-      if (e.room === "gang") anim.zuster = now;
-      if (e.room === "toren") anim.duiven = now;
-      if (e.room === "slaapzaal") anim.wind = now;
+    else if (e.kind === "restored"){ try { localStorage.setItem("lee-restored", String(e.n)); } catch {} log(`muur hersteld door ${e.n} bezoekers`); }
+    else if (e.kind === "fixed"){ addSpark(e); log(`${e.id} haalde ${e.fx} uit de ${e.room}`); }
+    else if (e.kind === "poortOpen") log(`${e.id} opende de poort`);
+    else if (e.kind === "climax"){
+      anim.climaxT = now; log(`climax: ${e.phase}`);
+      // de gsm's weten zo wanneer het zwart wordt (enkel jouw kaars blijft over)
+      for (const id of game.players.keys()) send({ t:"climax", phase: e.phase, mine: id === e.id, to: id });
     }
-    else if (e.kind === "rest") fxLog.unshift(`${new Date().toLocaleTimeString()} Lee slaapt`);
+    else if (e.kind === "blackout") log("BLACK-OUT");
+    else if (e.kind === "memory") onMemory(e, performance.now());
+    else if (e.kind === "rest") log("Lee slaapt");
   }
-  fxLog.length = Math.min(fxLog.length, 3);
+  fxLog.length = Math.min(fxLog.length, 4);
 }
 
 // ---------- geluid (Web Audio, zonder geluidsbestanden) ----------
-let ac = null, master = null, choir = null;
+let ac = null, master = null, choir = null, hum = null;
 function audioOn(){
   if (!ac){
     try {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       master = ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
-      // zacht koor op de achtergrond van de kapel: luider naarmate de kapel helderder is
+      // zacht koor: na de black-out, als de herinneringen in kaarslicht terugkeren
       choir = ac.createGain(); choir.gain.value = 0; choir.connect(master);
       for (const f of [220, 277.2, 329.6, 440]){
         const o = ac.createOscillator(), g = ac.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.value = 0.05;
         const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.2 + Math.random()*0.3; lg.gain.value = 2;
         lfo.connect(lg); lg.connect(o.frequency); lfo.start(); o.connect(g); g.connect(choir); o.start();
       }
+      // het gezoem van elektrisch licht: luider naarmate een vlam dichter bij een fout komt
+      hum = ac.createGain(); hum.gain.value = 0;
+      const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1100; lp.connect(hum); hum.connect(master);
+      for (const [f, a] of [[100, 0.5], [200, 0.25], [150, 0.15]]){ const o = ac.createOscillator(), g = ac.createGain(); o.type = "sawtooth"; o.frequency.value = f; g.gain.value = a; o.connect(g); g.connect(lp); o.start(); }
     } catch (err) { console.warn("geen geluid", err); ac = null; }
   }
   if (ac && ac.state !== "running") ac.resume();
 }
+function setGain(node, v, tc){ if (ac && node) node.gain.setTargetAtTime(v, ac.currentTime, tc || 0.08); }
 function noise(dur){
   const b = ac.createBuffer(1, Math.max(1, Math.round(ac.sampleRate * dur)), ac.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -638,24 +706,62 @@ function filtered(dur, type, f, peak, a, dec){
   env(g, ac.currentTime, a, peak, dec); n.connect(fl); fl.connect(g); g.connect(master); n.start(); return { n, fl, g };
 }
 const lastSound = {};
+const later = (ms, fn) => setTimeout(() => ac && fn(ac.currentTime), ms);
 function playSound(name){
   lastSound[name] = performance.now();
   if (!ac || ac.state !== "running") return;
   const t = ac.currentTime;
-  if (name === "klok"){ // kloosterklok: inharmonische boventonen, lang uitklinkend…
-    for (const [f, a] of [[196, .5], [392, .3], [470, .22], [588, .15], [784, .1], [1050, .06]]) tone("sine", f, t, 0.005, a, 4.5);
-    // …en daarna een elektrische schoolbel (Lee haalt de tijden door elkaar)
-    setTimeout(() => { if (!ac) return; const t2 = ac.currentTime, o = tone("square", 1450, t2, 0.01, 0.12, 1.6);
-      const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 28; lg.gain.value = 400; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t2); lfo.stop(t2 + 1.7); }, 2600);
+  if (name === "fix"){ // Lee kiest: warm akkoord, het koude gezoem knapt af
+    tone("square", 110, t, 0.003, 0.08, 0.12);
+    for (const [f, a] of [[523.2, .07], [659.3, .05], [784, .04]]) tone("sine", f, t + 0.08, 0.02, a, 1.8);
   }
+  if (name === "uit-gang"){ for (let k = 0; k < 3; k++) later(200 + k * 140, (t2) => tone("sine", 3200, t2, 0.001, 0.03, 0.05)); later(650, (t2) => tone("sawtooth", 100, t2, 0.01, 0.04, 0.6)); } // tl-starter tikt, buis slaat aan
+  if (name === "uit-toren"){ // de klok slaat één diepe slag; de elektrische schoolbel rinkelt (in de zaal)
+    for (const [f, a] of [[196, .5], [392, .3], [470, .22], [588, .15], [784, .1], [1050, .06]]) tone("sine", f, t, 0.005, a, 4.5);
+    later(500, (t2) => { const o = tone("square", 1450, t2, 0.01, 0.1, 1.6), lfo = ac.createOscillator(), lg = ac.createGain();
+      lfo.frequency.value = 28; lg.gain.value = 400; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t2); lfo.stop(t2 + 1.7); });
+  }
+  if (name === "uit-slaapzaal"){ const x = filtered(4, "bandpass", 500, 0.25, 0.6, 3); x.fl.frequency.linearRampToValueAtTime(900, t + 2); } // de waaier slaat aan
+  if (name === "uit-kapel"){ for (const f of [261.6, 329.6, 392, 523.2]) tone("sine", f, t, 1.2, 0.07, 3.5); }       // kleuren in het raam
+  if (name === "badge"){ tone("square", 1000, t, 0.002, 0.06, 0.08); tone("square", 1500, t + 0.12, 0.002, 0.06, 0.1); }
+  if (name === "poort"){ const o = tone("sawtooth", 70, t + 0.2, 0.2, 0.12, 1.6); o.frequency.linearRampToValueAtTime(45, t + 1.8); }
   if (name === "aansteken"){ filtered(0.4, "bandpass", 1800, 0.25, 0.01, 0.35); tone("sine", 660, t, 0.01, 0.05, 0.4); }
   if (name === "snuf"){ const x = filtered(0.6, "lowpass", 900, 0.3, 0.02, 0.5); x.fl.frequency.exponentialRampToValueAtTime(150, t + 0.5); }
-  if (name === "vuur"){ for (let k = 0; k < 6; k++) setTimeout(() => ac && filtered(0.08, "highpass", 2500, 0.2, 0.002, 0.06), k * 90); }
-  if (name === "grendel"){ tone("triangle", 180, t, 0.002, 0.3, 0.12); setTimeout(() => ac && tone("triangle", 130, ac.currentTime, 0.002, 0.3, 0.15), 150); }
-  if (name === "wind"){ const x = filtered(5, "bandpass", 500, 0.35, 0.8, 4); x.fl.frequency.linearRampToValueAtTime(900, t + 2.5); }
-  if (name === "koor"){ for (const f of [261.6, 329.6, 392, 523.2]) tone("sine", f, t, 1.2, 0.09, 3.5); }
-  if (name === "poort"){ const o = tone("sawtooth", 70, t, 0.2, 0.12, 1.6); o.frequency.linearRampToValueAtTime(45, t + 1.6); }
-  if (name === "schakelaar"){ tone("square", 2000, t, 0.001, 0.15, 0.03); }
+  if (name === "overbelast"){ // alles tegelijk: het gezoem stijgt, het kraakt
+    const o = tone("sawtooth", 60, t, 2.6, 0.12, 0.4); o.frequency.exponentialRampToValueAtTime(260, t + 2.9);
+    for (let k = 0; k < 14; k++) later(200 + k * 190 + Math.random() * 80, () => filtered(0.05, "highpass", 3000, 0.25, 0.001, 0.04));
+  }
+  if (name === "klik"){ filtered(0.08, "highpass", 1500, 0.6, 0.001, 0.06); setGain(hum, 0, 0.005); setGain(choir, 0, 0.005); } // en dan: stilte
+  if (name === "knetter"){ // een kaars knettert in de stilte, daarna komt het koor zacht terug
+    for (let k = 0; k < 10; k++) later(k * 260 + Math.random() * 200, () => filtered(0.04, "bandpass", 2200 + Math.random() * 1500, 0.12, 0.001, 0.03));
+    later(1500, () => setGain(choir, 0.5, 1.2)); later(8000, () => setGain(choir, 0, 2));
+  }
+}
+// gezoem van de fouten: elke frame bijgesteld
+function updateHum(){
+  if (!ac || !hum) return;
+  const C = game.world.climax;
+  let v = 0;
+  if (C && C.phase === "vol") v = 0.09; else if (C && C.phase === "overbelast") v = 0.16; else if (C && C.phase !== "vol") v = 0;
+  else for (const p of game.players.values()){
+    if (!p.active || !p.started || p.done || !p.lit) continue;
+    v = Math.max(v, Math.pow(p.hint || 0, 1.6) * 0.06 * (1 + helpLevel(game.roomOf(p)) * 0.4));
+  }
+  setGain(hum, v, C ? 0.02 : 0.12);
+}
+
+// ---------- vastlopen: de fout wordt duidelijker ----------
+// Het spel stuurt bij een nieuwe stap niveau 0, en daarna 1 / 2 / 3 als iemand vastzit. De projectie laat de
+// fout dan harder flikkeren en zoemen (zie helpLevel); pas op niveau 3 staat er uitleg op de gsm.
+const glowUntil = {};
+function onMemory(e, now){
+  if (e.level === 0){ delete glowUntil[e.room]; return; }
+  glowUntil[e.room] = { until: now + 8000, level: e.level, phase: e.phase, id: e.id };
+  memorySound(e.level);
+}
+function memorySound(level){
+  if (!ac || ac.state !== "running") return;
+  for (let k = 0; k < level; k++) later(k * 260, (t) => { const o = tone("sawtooth", 120, t, 0.01, 0.05 + level * 0.02, 0.18); o.frequency.linearRampToValueAtTime(95, t + 0.18); }); // zzzt
 }
 
 // ---------- tekenen ----------
@@ -697,16 +803,31 @@ function drawFrame(now){
     if (live) lamps.push({ id, p, x, y, strength });
   }
   handleEvents(game.frame(now - tStart, dt), now);
+  updateHum();
+  FDT = dt;
 
-  // 2) achtergrond + dynamische delen
+  const Wd = game.world, gnow = game.now(), LR = LG.ROOMS, C = Wd.climax, cAge = C ? gnow - C.t0 : 0;
+  // black-out: alles zwart, ook de lampen op de muur. Enkel de kaars op de gsm brandt nog.
+  if (C && C.phase === "zwart"){
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    if (CFG.showObjects) drawObjects();
+    drawHud(now); drawMap(now);
+    return;
+  }
+
+  // 2) achtergrond + dynamische delen (tijdens de overbelasting schudt de muur)
+  const shake = C && C.phase === "overbelast" ? (cAge / game.cfg.climaxMs.overbelast) * W * 0.006 : 0;
+  ctx.save();
+  if (shake) ctx.translate((Math.random() - 0.5) * 2 * shake, (Math.random() - 0.5) * 2 * shake);
   ctx.drawImage(scene, 0, 0, W, H);
   drawDynamic(now);
+  ctx.restore();
 
-  // 3) duisternis met gaten: lampen, kaarsen, heldere herinneringen
-  const Wd = game.world, gnow = game.now();
+  // 3) duisternis met gaten: lampen, kaarsen, heldere herinneringen en het koude licht van de fouten
   dctx.globalCompositeOperation = "source-over";
   dctx.clearRect(0,0,W,H);
-  dctx.fillStyle = `rgba(0,0,0,${CFG.dark ? CFG.darkness : 0})`; dctx.fillRect(0,0,W,H);
+  const darkness = !CFG.dark ? 0 : C && (C.phase === "vol" || C.phase === "overbelast") ? CFG.darkness * 0.55 : CFG.darkness;
+  dctx.fillStyle = `rgba(0,0,0,${darkness})`; dctx.fillRect(0,0,W,H);
   dctx.globalCompositeOperation = "destination-out";
   const hole = (x, y, r, a) => {
     const gr = dctx.createRadialGradient(x, y, r*0.12, x, y, r);
@@ -718,19 +839,27 @@ function drawFrame(now){
     const m = Wd.memory[id] * 0.45 + (id === "kapel" ? 0.12 + 0.25 * (Wd.panes.length / game.cfg.panes) : 0);
     if (m > 0.01){ dctx.save(); dctx.globalAlpha = Math.min(0.9, m); shardPath(dctx, SHARDS[id]); dctx.fillStyle = "#000"; dctx.fill(); dctx.restore(); }
   }
-  if (Wd.poort.lampOn){ dctx.fillStyle = "#000"; dctx.save(); dctx.globalAlpha = 0.6; dctx.fillRect(0, 0, W, H); dctx.restore(); shardPath(dctx, SHARDS.poort); dctx.fill(); }
-  const sGang = SHARDS.gang, LR = LG.ROOMS;
-  { const sP = SHARDS.poort; if (hasImage(sP) && (anim.poortA || 0) > 0.01){ const d = LR.poort.doors, [x, y] = shardPt(sP, d.u, d.v); hole(x, y, sP.w*0.45, 0.55 * anim.poortA); } } // open poort: de klas schemert door
+  // de fouten geven koud licht in het donker: zo vind je ze
+  for (const id of WALL){
+    const s = SHARDS[id], a = 1 - (anim["fixA_" + id] || 0);
+    if (id === "poort"){
+      const open = Wd.poort.openUntil > gnow && !Wd.poort.klasGone;
+      if (open){ const k = LR.poort.klas, [x, y] = shardPt(s, k.u, k.v); hole(x, y, s.w * 0.5, 0.7 * (anim.poortA || 0) * tlFlicker(now, 3)); continue; }
+      if (Wd.poort.klasGone || Wd.rooms.poort.fixedUntil > gnow) continue;
+    }
+    if (a < 0.02) continue;
+    const el = LR[id].wrong, [x, y] = shardPt(s, el.u, el.v), lvl = helpLevel(id), gw = el.glow == null ? 1 : el.glow;
+    hole(x, y, s.w * (el.r * 1.8 + 0.1 * gw) * (1 + lvl * 0.12), Math.min(0.9, (0.35 + 0.35 * gw) * a * tlFlicker(now, id.length * 1.7) * (1 + lvl * 0.1)));
+  }
+  const sGang = SHARDS.gang;
   { const gl = LR.gang.godslamp, [x, y] = shardPt(sGang, gl.u, gl.v); hole(x, y, sGang.w*(hasImage(sGang) ? 0.14 : 0.22), 0.75); }
   LR.gang.candles.forEach((c, i) => { if (Wd.gang.candles[i].litUntil > gnow){ const k = c.wick || c, [x, y] = shardPt(sGang, k.u, k.v); hole(x, y, sGang.w*0.32*(0.55 + 0.45*(c.s || 1)), 0.85); } });
   LR.kapel.altar.forEach((c, i) => { if (Wd.kapel.altar[i].litUntil > gnow){ const k = c.wick || c, [x, y] = shardPt(SHARDS.kapel, k.u, k.v); hole(x, y, SHARDS.kapel.w*(c.wick ? 0.2 : 0.25), 0.8); } });
   { // gekleurde stukjes glas schijnen een beetje door de duisternis
     const sK = SHARDS.kapel; if (hasImage(sK)) LR.kapel.panes.forEach((pts, i) => { if (!Wd.panes[i]) return;
       const u = pts.reduce((a, q) => a + q[0], 0) / pts.length, v = pts.reduce((a, q) => a + q[1], 0) / pts.length, [x, y] = shardPt(sK, u, v); hole(x, y, sK.w*0.09, 0.55); }); }
-  { const ra = (now - (lastSound.klok || -1e9)) / 3000; if (ra >= 0 && ra < 1){ const b = LR.toren.bell, [x, y] = shardPt(SHARDS.toren, b.u, b.v); hole(x, y, SHARDS.toren.w*0.45, 0.8*(1 - ra)); } }
-  { // ochtendlicht door het open raam; met beelden zakt het mee met het overvloeien
-    const sS = SHARDS.slaapzaal, a = hasImage(sS) ? (anim.slaapA || 0) : (Wd.slaapzaal.shutterUntil > gnow ? 1 : 0);
-    if (a > 0.01){ const w = LR.slaapzaal.window, [x, y] = shardPt(sS, w.u, w.v + 0.2); hole(x, y, sS.w*0.7, 0.9*a); } }
+  { const ra = (gnow - Wd.toren.ringT) / 3000; if (ra >= 0 && ra < 1){ const b = LR.toren.bell, [x, y] = shardPt(SHARDS.toren, b.u, b.v); hole(x, y, SHARDS.toren.w*0.45, 0.8*(1 - ra)); } }
+  { const sP = SHARDS.poort, tA = anim.toenA || 0; if (tA > 0.01){ const k = LR.poort.klas, [x, y] = shardPt(sP, k.u, k.v); hole(x, y, sP.w*0.4, 0.5 * tA); } } // warm licht achter de poort
   for (const L of lamps){
     const gp = game.players.get(L.id), lit = !gp || gp.lit;
     const flick = 0.96 + 0.04*Math.sin(now/90 + L.id.length) + 0.02*Math.sin(now/37);
@@ -738,36 +867,47 @@ function drawFrame(now){
     hole(L.x, L.y, L.r, L.strength);
   }
   ctx.drawImage(dark, 0, 0, W, H);
+  drawSparks(now); // de vonk vliegt naar het echte voorwerp, door het donker heen
 
-  // 4) warme gloed per lamp; je vlam krijgt pas jouw kleur na de kapel
+  // 4) warme gloed per lamp; je vlam krijgt jouw kleur na de kapel
   ctx.globalCompositeOperation = "lighter";
   for (const L of lamps){
-    const gp = game.players.get(L.id), col = gp && gp.layers.includes("kleur") ? L.p.color : "#ffcf8a";
+    const gp = game.players.get(L.id), col = gp && gp.colored ? L.p.color : "#ffcf8a";
     const g = ctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
     g.addColorStop(0, hexA(col, (L.lit ? 0.2 : 0.08)*L.strength)); g.addColorStop(1, hexA(col, 0));
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(L.x, L.y, L.r, 0, Math.PI*2); ctx.fill();
   }
+  // climax: alles van vandaag staat aan (koud licht over de hele muur), en daarna keert het kaarslicht langzaam terug
+  if (C && (C.phase === "vol" || C.phase === "overbelast")){
+    const k = C.phase === "vol" ? Math.min(1, cAge / 800) : 1, fl = C.phase === "overbelast" ? (Math.random() < 0.3 ? 0.2 : 1) : tlFlicker(now, 9);
+    ctx.fillStyle = `rgba(${COLD},${0.12 * k * fl})`; ctx.fillRect(0, 0, W, H);
+  }
   ctx.globalCompositeOperation = "source-over";
+  if (C && C.phase === "terug"){ // uit het zwart: eerst bijna niets, dan langzaam de herinneringen in kaarslicht
+    const k = Math.min(1, cAge / (game.cfg.climaxMs.terug * 0.6));
+    ctx.fillStyle = `rgba(0,0,0,${1 - k * k * (3 - 2 * k)})`; ctx.fillRect(0, 0, W, H);
+  }
 
   // 5) de vlam zelf + voortgang + waar moet je naartoe
   for (const L of lamps){
     const gp = game.players.get(L.id); if (!gp) continue;
-    const layers = gp.layers, col = layers.includes("kleur") ? L.p.color : "#ffb347";
-    if (gp.started && !gp.done && !gp.endAt){
+    const col = gp.colored ? L.p.color : "#ffb347";
+    if (gp.started && !gp.done && !gp.endAt && !C){
       // je volgende kamer licht zacht op in een pulserende rand
       const target = SHARDS[game.roomOf(gp)], pulse = 0.25 + 0.2 * Math.sin(now / 400);
       ctx.save(); shardPath(ctx, target); ctx.strokeStyle = hexA(col, pulse); ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
     }
     if (L.lit){
-      const tremble = layers.includes("tril") ? Math.max(gp.hint || 0, now - (lastSound.klok || -1e9) < 3000 ? 0.6 : 0) : 0;
-      const bend = layers.includes("buig") ? Math.max(-0.6, Math.min(0.6, -(L.p.vx || 0) * 0.5)) : 0;
+      // je vlam voelt het koude licht: ze beeft als je dichtbij bent, en buigt tegen je beweging in
+      const tremble = (gp.hint || 0) * 0.35 + (gp.progress || 0) * 0.4;
+      const bend = Math.max(-0.6, Math.min(0.6, -(L.p.vx || 0) * 0.5));
       flameGlyph(ctx, L.x, L.y + R*0.12, R*0.22, now, { color: col, tremble, bend });
     } else { // gedoofd: rookpluimpje
       ctx.strokeStyle = "rgba(180,170,160,.5)"; ctx.lineWidth = 2; ctx.beginPath();
       for (let k2 = 0; k2 < 12; k2++){ const yy = L.y - k2*4, xx = L.x + Math.sin(now/200 + k2*0.7)*4; k2 ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); } ctx.stroke();
     }
-    if (gp.progress > 0.01 && !gp.done){
-      ctx.strokeStyle = hexA(col, .9); ctx.lineWidth = 4;
+    if (gp.progress > 0.01 && !gp.done){ // Lee twijfelt: een koude ring loopt vol
+      ctx.strokeStyle = `rgba(${COLD},.9)`; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(L.x, L.y, L.r*0.55, -Math.PI/2, -Math.PI/2 + gp.progress*Math.PI*2); ctx.stroke();
     }
     if (L.p.hold){ ctx.strokeStyle = hexA(col, .35); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(L.x, L.y, L.r*0.42, 0, Math.PI*2); ctx.stroke(); }
@@ -775,15 +915,65 @@ function drawFrame(now){
       const a = (now - L.p.tapFlash) / 300; ctx.strokeStyle = hexA(col, 1 - a); ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(L.x, L.y, L.r*(0.3 + a*0.5), 0, Math.PI*2); ctx.stroke();
     }
-    if (now - L.p.calFlash < 600){
-      ctx.strokeStyle = hexA(col, 1 - (now - L.p.calFlash)/600); ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(W/2, H/2, Math.min(W,H)*0.06 + (now - L.p.calFlash)/10, 0, Math.PI*2); ctx.stroke();
+    if (now - L.p.calFlash < 900){ // je kaars gaat aan: een ring vanuit de QR-code
+      const r = document.getElementById("qr").getBoundingClientRect(), k = (now - L.p.calFlash) / 900;
+      ctx.strokeStyle = hexA(col, 1 - k); ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(r.left + r.width / 2, r.top + r.height / 2, r.width * 0.6 + k * W * 0.08, 0, Math.PI*2); ctx.stroke();
     }
   }
 
   if (CFG.showObjects) drawObjects();
+  drawSleeping(now);
+  drawCalib(now);
   drawHud(now);
   drawMap(now);
+}
+// ---------- kalibreren op het scherm ----------
+// De camera-tracker vraagt even vier ArUco-markers (DICT_4X4_50, id 0-3) in de hoeken van de projectie.
+// Hij kent de maten van de projectie op de muur (room.json), vindt de markers in zijn beeld, en rekent daaruit
+// waar de camera hangt en waar de vloer ligt. Niets op de grond nodig. De projectie meldt waar ze de markers tekende.
+const ARUCO = [ // 6x6 cellen (zwarte rand + 4x4 bits), 1 = wit
+  ["000000","010110","001010","000110","000100","000000"],
+  ["000000","000000","011110","010010","010100","000000"],
+  ["000000","000110","000110","000100","011010","000000"],
+  ["000000","010010","010010","001000","001100","000000"],
+];
+const calib = { on:false, t:0, sentT:0 };
+let trackerInfo = "";
+function drawCalib(now){
+  if (!calib.on) return;
+  if (now - calib.t > 12000){ calib.on = false; document.getElementById("qr").style.visibility = ""; return; } // vangnet
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const size = Math.round(Math.min(W, H) * 0.24), q = Math.round(size / 6), cell = size / 6;
+  const spots = [[2*q, 2*q], [W - 2*q - size, 2*q], [W - 2*q - size, H - 2*q - size], [2*q, H - 2*q - size]];
+  const marks = [];
+  spots.forEach(([x, y], id) => {
+    ctx.fillStyle = "#fff"; ctx.fillRect(x - q, y - q, size + 2*q, size + 2*q); // witte stille zone
+    ARUCO[id].forEach((row, r) => [...row].forEach((b, c) => { ctx.fillStyle = b === "1" ? "#fff" : "#000"; ctx.fillRect(x + c*cell, y + r*cell, Math.ceil(cell), Math.ceil(cell)); }));
+    const n = (px, py) => [px / W * 2 - 1, 1 - py / H * 2];
+    marks.push({ id, c: [n(x, y), n(x + size, y), n(x + size, y + size), n(x, y + size)] });
+  });
+  ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.font = `${Math.round(H * 0.025)}px system-ui, sans-serif`; ctx.textAlign = "center";
+  ctx.fillText("De camera zoekt de muur…", W / 2, H / 2);
+  if (now - calib.sentT > 1000){ calib.sentT = now; send({ t:"calibmarks", marks }); }
+}
+
+// Lee slaapt (niemand speelt): een rustige uitnodiging op de muur, zachtjes ademend
+let sleepA = 0;
+function drawSleeping(now){
+  const target = game.world.resting && !game.world.climax ? 1 : 0;
+  sleepA += (target - sleepA) * Math.min(1, FDT * (target ? 0.6 : 2.5));
+  if (sleepA < 0.01) return;
+  const breathe = 0.75 + 0.25 * Math.sin(now / 1400), y = H * 0.86;
+  ctx.save(); ctx.globalAlpha = sleepA; ctx.textAlign = "center";
+  const gl = ctx.createRadialGradient(W/2, y, 0, W/2, y, W * 0.25);
+  gl.addColorStop(0, `rgba(255,190,120,${0.10 * breathe})`); gl.addColorStop(1, "rgba(255,190,120,0)");
+  ctx.fillStyle = gl; ctx.fillRect(W/2 - W*0.25, y - W*0.25, W*0.5, W*0.5);
+  ctx.fillStyle = `rgba(243,226,200,${0.85 * breathe})`;
+  ctx.font = `italic ${Math.round(H * 0.04)}px Georgia, serif`; ctx.fillText("Lee slaapt.", W/2, y);
+  ctx.fillStyle = `rgba(243,226,200,${0.6 * breathe})`;
+  ctx.font = `italic ${Math.round(H * 0.024)}px Georgia, serif`; ctx.fillText("Scan de code links en steek een kaars aan.", W/2, y + H * 0.045);
+  ctx.restore();
 }
 function hexA(hex, a){
   const n = parseInt(hex.slice(1), 16);
@@ -793,11 +983,10 @@ function hexA(hex, a){
 function drawObjects(){
   ctx.save(); ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.font = "12px ui-monospace,monospace"; ctx.textAlign = "center";
   const R = LG.ROOMS, items = [];
+  for (const id of WALL) items.push([id, R[id].wrong, "fout: " + R[id].wrong.kind]);
+  items.push(["poort", R.poort.klas, "fout: klas"]);
   items.push(["gang", R.gang.godslamp, "godslamp"]); R.gang.candles.forEach((c, i) => items.push(["gang", c, "kaars " + (i+1)]));
-  items.push(["toren", R.toren.web, "web"], ["toren", R.toren.rope, "touw"]);
-  items.push(["slaapzaal", R.slaapzaal.window, "luiken"], ["slaapzaal", R.slaapzaal.grendel, "grendel"]);
-  items.push(["kapel", R.kapel.glass, "glasraam"]); R.kapel.altar.forEach((c, i) => items.push(["kapel", c, "altaar " + (i+1)]));
-  items.push(["poort", R.poort.doors, "poort"], ["poort", R.poort.switch, "schakelaar"]);
+  R.kapel.altar.forEach((c, i) => items.push(["kapel", c, "altaar " + (i+1)]));
   for (const [sid, el, label] of items){
     const s = SHARDS[sid], [x, y] = shardPt(s, el.u, el.v);
     ctx.strokeStyle = "rgba(120,255,200,.9)"; ctx.beginPath(); ctx.arc(x, y, el.r * s.w, 0, Math.PI*2); ctx.stroke();
@@ -813,15 +1002,17 @@ function drawHud(now){
   hud.classList.toggle("hidden", !CFG.showDebug);
   if (!CFG.showDebug) return;
   let s = `server   ${connected ? "verbonden" : "NIET verbonden"}  (${location.host})    ${fps} fps    geluid ${ac && ac.state === "running" ? "aan" : "UIT (druk A)"}\n`;
-  s += `fx       lamp ${fxState.lamp ? "AAN" : "uit"}  wind ${fxState.wind ? "AAN" : "uit"}  bel ${fxState.bel ? "AAN" : "uit"}\n`;
-  s += `glasraam ${game.world.panes.length}/${game.cfg.panes}   Lee ${game.world.resting ? "slaapt" : "is wakker"}\n`;
+  s += `fx       ${LG.FX_NAMES.map((n) => `${n} ${fxState[n] ? "AAN" : "uit"}`).join("  ")}\n`;
+  s += `glasraam ${game.world.panes.length}/${game.cfg.panes}   muur hersteld door ${game.world.restored} (gaten per scherf ${missingCount()}/3)   Lee ${game.world.resting ? "slaapt" : "is wakker"}` +
+       `${game.world.climax ? "   CLIMAX " + game.world.climax.phase : ""}\n`;
   s += `spelers  ${[...players.values()].filter(p => !p.gone).length}\n`;
   for (const [id, p] of players){
     if (p.gone) continue;
     const gp = game.players.get(id), age = p.last ? Math.round(now - p.last) : "–";
     const room = gp ? (gp.done ? "klaar" : gp.started ? game.roomOf(gp) : "nog niet begonnen") : "–";
     s += `  ${id.padEnd(4)} ${String(p.hz).padStart(2)} Hz  ${String(age).padStart(5)} ms  ${room}${gp && !gp.lit ? " (UIT)" : ""}` +
-         `  ${gp ? gp.layers.join("+") : ""}${p.hold ? "  [houdt vast]" : ""}  v ${p.speed.toFixed(2)}\n`;
+         `${gp && !gp.done && gp.started ? "  " + game.phaseOf(gp) : ""}${gp && gp.progress > 0 ? "  twijfel " + Math.round(gp.progress * 100) + "%" : ""}` +
+         `${p.hold ? "  [houdt vast]" : ""}  v ${p.speed.toFixed(2)}\n`;
     if (p.mode === "ray"){
       const ps = curPos(p);
       s += `       straal yaw ${(p.yaw + p.off.yawOff).toFixed(1)}° pitch ${(p.pitch + p.off.pitchOff).toFixed(1)}°` +
@@ -829,8 +1020,9 @@ function drawHud(now){
            `${!p.calibrated ? "  NIET gekalibreerd" : p.calInfo && !p.calInfo.fresh ? "  gekalibreerd ZONDER positie: herricht" : ""}\n`;
     }
   }
+  if (trackerInfo) s += `tracker  ${trackerInfo}\n`;
   if (fxLog.length) s += "\n" + fxLog.join("\n") + "\n";
-  s += `\nD debug  Q qr  R reset  G glasraam leeg  F scherm  +/- lamp  L donker  M kaart  E rand  O plekken  A geluid  1/2/3 fx`;
+  s += `\nD debug  Q qr  R reset  G glasraam + muur leeg  F scherm  +/- lamp  L donker  M kaart  E rand  O plekken  A geluid  1-5 fx  B black-out`;
   hud.textContent = s;
 }
 
@@ -890,7 +1082,8 @@ addEventListener("keydown", (e) => {
   if (k === "d") CFG.showDebug = !CFG.showDebug;
   if (k === "q") document.getElementById("qr").classList.toggle("hidden");
   if (k === "r"){ resetGame(); try { localStorage.removeItem("lee-progress"); } catch {} }
-  if (k === "g"){ panes = []; try { localStorage.removeItem("lee-panes"); } catch {} game.world.panes.length = 0; fxLog.unshift("glasraam leeggemaakt"); }
+  if (k === "g"){ panes = []; restored = 0; try { localStorage.removeItem("lee-panes"); localStorage.removeItem("lee-restored"); } catch {}
+    game.world.panes.length = 0; game.world.restored = 0; log("glasraam en muur leeggemaakt"); }
   if (k === "f") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   if (k === "+" || k === "=") CFG.lampRadius = Math.min(0.3, CFG.lampRadius + 0.01);
   if (k === "-") CFG.lampRadius = Math.max(0.02, CFG.lampRadius - 0.01);
@@ -899,14 +1092,16 @@ addEventListener("keydown", (e) => {
   if (k === "e") CFG.edge = !CFG.edge;
   if (k === "o") CFG.showObjects = !CFG.showObjects;
   // fysieke effecten los testen (zonder te spelen)
-  const testFx = { "1":"lamp", "2":"wind", "3":"bel" }[k];
-  if (testFx){ const on = !fxState[testFx]; handleEvents([{ kind:"fx", name:testFx, on }], performance.now()); if (testFx === "bel" && on) playSound("klok"); }
+  const testFx = { "1":"tl", "2":"bel", "3":"wind", "4":"scherm", "5":"lamp" }[k];
+  if (testFx){ const on = testFx === "bel" ? true : !fxState[testFx]; sendFx(testFx, on); if (testFx === "bel") playSound("uit-toren"); }
+  if (k === "b"){ for (const n of LG.FX_NAMES) if (n !== "bel") sendFx(n, false); playSound("klik"); log("black-out (test): alles uit"); }
 });
 
 // voor de automatische tests (test/e2e.py): richtpunten en spelstatus opvragen
 window.LEE = {
-  game: () => game, players, SHARDS, CFG,
+  game: () => game, players, SHARDS, CFG, glowUntil, anim, fxState, calib,
   // genormaliseerde x/y (zoals een gsm in de oude modus stuurt) voor een plek in een scherf
+  qrPoint, qrAngles(){ const q = qrPoint(); return M.anglesTo(ROOM.defaultPos, q.x, q.y, ROOM); },
   aim(shard, u, v){ const [x, y] = shardPt(SHARDS[shard], u, v); return { x: x / W * 2 - 1, y: 1 - y / H * 2 }; },
   // hoeken (straal-modus) om vanaf de standaardplek naar een plek in een scherf te richten
   anglesFor(shard, u, v){
@@ -915,8 +1110,10 @@ window.LEE = {
   },
 };
 
+window.CFG = CFG; // voor showError
 resize();
 connect();
+audioOn(); // in kiosk-modus (start-lee.sh: --autoplay-policy=no-user-gesture-required) speelt het geluid meteen; anders na een toets of klik
 requestAnimationFrame(frame);
 </script>
 </body>

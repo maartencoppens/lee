@@ -8,3 +8,10 @@ tracker-yolo/.venv/
 tracker-yolo/__pycache__/
 tracker-yolo/.pytest_cache/
 tracker-yolo/*.pt
+
+# start-lee.sh: eigen instellingen en logs
+start-lee.local
+logs/
+
+# oude versies van de beelden (staan ook in de git-geschiedenis)
+public/shards/_oud-*/

@@ -1,6 +1,8 @@
 {
   "server": "ws://localhost:3000",
-  "lamp": { "on": "http://192.168.1.50/relay/0?turn=on", "off": "http://192.168.1.50/relay/0?turn=off" },
-  "wind": { "on": "http://192.168.1.51/relay/0?turn=on", "off": "http://192.168.1.51/relay/0?turn=off" },
-  "bel":  { "on": null, "off": null }
+  "tl":     { "on": "http://192.168.1.50/relay/0?turn=on", "off": "http://192.168.1.50/relay/0?turn=off" },
+  "bel":    { "on": null, "off": null },
+  "wind":   { "on": "http://192.168.1.51/relay/0?turn=on", "off": "http://192.168.1.51/relay/0?turn=off" },
+  "scherm": { "on": null, "off": null },
+  "lamp":   { "on": "http://192.168.1.52/relay/0?turn=on", "off": "http://192.168.1.52/relay/0?turn=off" }
 }

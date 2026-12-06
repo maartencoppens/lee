@@ -134,4 +134,13 @@ near(M.hueDist(350, 10), 20, "hue rond 0°");
   near(f.filter(5, t + 2000, 0.8, 4), 5, "herstart na pauze");
 }
 
+// kalibreren op een ander punt dan het kruis (de QR-code links): richt je daarna op dat punt, dan raak je het
+{
+  const M = require("../public/lee-math.js"), R = M.ROOM, pos = { x: 0.8, z: 2.2 }, target = { x: -1.6, y: R.wallBottom + 0.3 };
+  const off = M.calibrate(pos, 12, -20, R, target), want = M.anglesTo(pos, target.x, target.y, R);
+  const hit = M.rayHit(pos, 12 + off.yawOff, -20 + off.pitchOff, R);
+  near(hit.wx, target.x, "kalibratie op een eigen richtpunt: x"); near(hit.wy, target.y, "kalibratie op een eigen richtpunt: y");
+  near(off.yawOff, want.yaw - 12, "yawOff");
+}
+
 console.log("✓ alle straal-tests geslaagd");

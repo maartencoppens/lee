@@ -7,8 +7,11 @@ Draait op de laptop met webcam (hoog achter de bezoekers, over hun schouders naa
 - stuurt {t:"pos"} (~30 Hz) per gekoppelde persoon en {t:"people"} (~10 Hz) naar de server
 
 Starten:  python tracker.py --camera 0 --server ws://localhost:3000
-Toetsen in het voorbeeldvenster: C kalibreren door op de kruisjes te staan (SPATIE meten)
-                                 K kalibreren door de kruisjes aan te klikken (SPATIE nieuw beeld)
+Kalibreren (niets op de vloer nodig): de projectie toont even vier markers, de tracker vindt ze en rekent
+uit waar de camera hangt en waar de vloer ligt. Automatisch bij het starten met --auto-calib, of met toets S.
+Toetsen in het voorbeeldvenster: S kalibreren op het scherm (markers op de projectie)
+                                 K kalibreren door de vier hoeken van de projectie aan te klikken (SPATIE nieuw beeld)
+                                 C oude kalibratie: op kruisjes op de vloer staan (SPATIE meten)
                                  Backspace vorige wissen  ESC kalibratie stoppen  R koppelingen wissen
                                  G raster  M kleurmasker  Q stoppen
 """
@@ -51,6 +54,9 @@ def parse_args(argv=None):
     ap.add_argument("--room", default=str(HERE / "room.json"), help="merktekens en kamermaten")
     ap.add_argument("--calib", default=str(HERE / "calib.json"), help="opgeslagen kalibratie")
     ap.add_argument("--no-window", action="store_true", help="zonder voorbeeldvenster (headless)")
+    ap.add_argument("--auto-calib", action="store_true", help="bij het starten kalibreren op het scherm (markers op de projectie)")
+    ap.add_argument("--fov", type=float, default=None, help="diagonale kijkhoek van de webcam in graden (staat in de specificaties)")
+    ap.add_argument("--cam-height", type=float, default=None, help="hoogte van de camera boven de vloer in meter (nauwkeuriger dan --fov)")
     # koppelen
     ap.add_argument("--switch-frames", type=int, default=8, help="beelden tegenbewijs voor een gsm van persoon wisselt")
     ap.add_argument("--link-frames", type=int, default=2, help="beelden bewijs voor een nieuwe koppeling")
@@ -229,15 +235,21 @@ class Tracker:
         self.fps, self.infer_ms = 0.0, 0.0
         self.t_pos = self.t_people = 0.0
         self.server = Server(args.server)
+        self.sc = None            # kalibratie op het scherm die nu loopt
+        self.sc_retry_t = None    # automatisch opnieuw proberen (projectie nog niet open)
+        self.sc_attempts = 0
         self.msg, self.msg_t = "", 0.0
 
     # --- kalibratie
     def load_calib(self):
         H, info = L.load_calib(self.a.calib, self.frame_size)
         if H is None:
-            self.calib_info = f"niet gekalibreerd ({info}): druk C"
+            self.calib_info = f"niet gekalibreerd ({info}): druk S (of start met --auto-calib)"
             return
         self.set_H(H)
+        if isinstance(info, dict) and info.get("method") == "scherm":
+            self.calib_info = "kalibratie geladen (scherm)"
+            return
         marks = info.get("marks") if isinstance(info, dict) else None
         same = marks == [list(map(float, m)) for m in self.room["marks"]]
         self.calib_info = "kalibratie geladen" + ("" if same else " – LET OP: merktekens in room.json zijn veranderd, kalibreer opnieuw")
@@ -281,6 +293,9 @@ class Tracker:
             elif t == "join":
                 self.phones[m["id"]] = {"color": m.get("color"), "hue": m.get("hue")}
                 self.links.add_phone(m["id"])
+            elif t == "calibmarks" and self.sc is not None:
+                self.sc["marks"] = m.get("marks") or []
+                self.sc.setdefault("t_marks", time.time())
             elif t == "leave":
                 self.phones.pop(m.get("id"), None)
                 self.links.remove_phone(m.get("id"))
@@ -352,7 +367,70 @@ class Tracker:
         self.send(people, floor, now)
         return people, blobs, masks, sc, evidence, feet, floor, subject
 
+    # --- kalibreren op het scherm (S, of automatisch bij het starten)
+    def start_screen_calib(self):
+        if not self.server.connected:
+            self.say("Kalibreren op het scherm: wacht op de server…")
+            self.sc_retry_t = time.time() + 2
+            return
+        self.sc = {"t0": time.time(), "marks": None, "dets": []}
+        self.sc_retry_t = None
+        self.sc_attempts += 1
+        self.server.send({"t": "calib", "on": 1})
+        self.say("Kalibreren op het scherm: de projectie toont markers…")
+
+    def end_screen_calib(self, ok: bool, text: str):
+        self.server.send({"t": "calib", "on": 0})
+        self.server.send({"t": "trackerinfo", "text": text})
+        self.say(text)
+        self.sc = None
+        if not ok and self.a.auto_calib and self.sc_attempts < 20:
+            self.sc_retry_t = time.time() + 3
+
+    def step_screen_calib(self, frame, now):
+        if self.sc is None:
+            if self.sc_retry_t and now >= self.sc_retry_t:
+                self.start_screen_calib()
+            return
+        sc = self.sc
+        if sc["marks"] is None:
+            if now - sc["t0"] > 4:
+                self.end_screen_calib(False, "Kalibreren mislukt: geen projectie gevonden (is /display open?).")
+            return
+        if now - sc["t_marks"] < 0.6:   # de projectie heeft even nodig om de markers te tekenen
+            return
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        sc["dets"].append(L.detect_markers(gray))
+        if len(sc["dets"]) < 12 and now - sc["t_marks"] < 3.5:
+            return
+        wall, img, found = L.marker_pairs(sc["dets"], sc["marks"], self.room)
+        if len(found) < 2:
+            self.end_screen_calib(False, f"Kalibreren mislukt: {len(found)}/4 markers gezien. Ziet de camera de hele projectie? "
+                                         "Probeer ook K (hoeken aanklikken).")
+            return
+        self.finish_wall(wall, img, f"{len(found)}/4 markers")
+
+    def finish_wall(self, wall, img, what: str):
+        a = self.a
+        r = L.calibrate_from_wall(wall, img, self.frame_size, fov_diag=a.fov, cam_height=a.cam_height)
+        if r is None or r["err"] > 8:
+            self.end_screen_calib(False, "Kalibreren mislukt: de punten passen niet bij de maten van de projectie "
+                                         "(klopt ROOM in room.json?).")
+            return
+        self.set_H(r["H"])
+        L.save_calib(a.calib, r["H"], img, wall, self.frame_size, method="scherm", f=r["f"], cam=r["cam"], err=r["err"], how=r["how"])
+        self.calib_info = "gekalibreerd op het scherm"
+        x, y, z = r["cam"]
+        self.end_screen_calib(True, f"Gekalibreerd ({what}, fout {r['err']:.1f} px, zoom: {r['how']}). Camera op {y:.2f} m hoogte, "
+                                    f"{z:.2f} m van de muur, x {x:+.2f} m. Klopt dat ongeveer? Anders: --cam-height of --fov.")
+
     def finish_walk(self):
+        if self.walk.names:   # K: de vier hoeken van de projectie aangeklikt
+            wall = [L.screen_to_wall(nx, ny, self.room) for nx, ny in self.walk.marks]
+            img = list(self.walk.img_pts)
+            self.walk, self.frozen = None, None
+            self.finish_wall(wall, img, "4 hoeken aangeklikt")
+            return
         H = self.walk.homography()
         if H is None:
             self.say("Kalibratie mislukt: merktekens liggen in beeld op één lijn. Druk C om opnieuw te beginnen.")
@@ -365,15 +443,14 @@ class Tracker:
         self.frozen = None
 
     def start_click_calibration(self):
-        """K: merktekens aanklikken op een stilstaand beeld. Handig als de laptop zelf de camera is:
-        niemand hoeft op de kruisjes te staan, en wie door het beeld loopt stoort niet."""
+        """K: de vier hoeken van de projectie aanklikken op een stilstaand beeld (als de markers niet gevonden worden).
+        Niets op de vloer nodig: de maten van de projectie staan in room.json."""
         if self.last_frame is None:
             return
-        self.walk = L.WalkCalibration(self.room["marks"], clicking=True)
+        names = ["de hoek LINKSBOVEN van de projectie", "de hoek RECHTSBOVEN", "de hoek RECHTSONDER", "de hoek LINKSONDER"]
+        self.walk = L.WalkCalibration([(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)], clicking=True, names=names)
         self.frozen = self.last_frame.copy()
-        print("[tracker] klik-kalibratie: klik in het venster op elk kruisje op de vloer, in volgorde.")
-        for i, (x, z) in enumerate(self.room["marks"]):
-            print(f"           merkteken {i + 1}: x {x:+.1f} m, z {z:.1f} m")
+        print("[tracker] klik-kalibratie: klik in het venster de vier hoeken van het geprojecteerde beeld aan, in volgorde.")
         print("           SPATIE = nieuw beeld nemen · Backspace of rechtsklik = vorige wissen · ESC = stoppen")
         print("[tracker] " + self.walk.message)
 
@@ -550,12 +627,15 @@ class Tracker:
                     self.model.predict(np.zeros_like(frame), imgsz=a.imgsz, device=self.device, verbose=False)
                     first = False
                     t_fps, n_fps = time.time(), 0
+                    if a.auto_calib:
+                        self.start_screen_calib()
                 now = time.time()
                 n_fps += 1
                 if now - t_fps >= 1.0:
                     self.fps, t_fps, n_fps = n_fps / (now - t_fps), now, 0
                 self.handle_server()
                 self.last_frame = frame
+                self.step_screen_calib(frame, now)
                 out = self.step(frame, now)
                 if a.no_window:
                     if now - t_status > 2:
@@ -577,7 +657,9 @@ class Tracker:
     def on_key(self, k, now) -> bool:
         if k == ord("q"):
             return False
-        if k == ord("c"):
+        if k == ord("s"):
+            self.start_screen_calib()
+        elif k == ord("c"):
             self.walk, self.frozen = L.WalkCalibration(self.room["marks"]), None
             print("[tracker] kalibreren: " + self.walk.message)
         elif k == ord("k"):

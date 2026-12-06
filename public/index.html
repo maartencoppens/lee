@@ -16,7 +16,7 @@
   .screen.on { display:flex; }
   h1 { font-size:22px; margin:0; font-weight:600; }
   p { margin:0; color:var(--muted); max-width:32ch; }
-  .story { font:italic 19px/1.5 Georgia,"Times New Roman",serif; color:var(--fg); max-width:26ch; }
+  .story { font:italic 19px/1.5 Georgia,"Times New Roman",serif; color:var(--fg); max-width:30ch; text-wrap:balance; }
   .story span { display:block; opacity:0; animation:in 1s forwards; }
   .story span:nth-child(2){ animation-delay:.9s } .story span:nth-child(3){ animation-delay:1.8s }
   @keyframes in { to { opacity:1 } }
@@ -32,19 +32,44 @@
 
   /* spelen */
   #play { justify-content:flex-start; gap:10px; padding-top:16px; }
-  #top { width:100%; display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--muted); }
-  #roomName { letter-spacing:.12em; text-transform:uppercase; font-size:12px; color:var(--lee); }
+  /* bovenaan: vijf vlammetjes = de vijf scherven op de muur, van links naar rechts */
+  #top { width:100%; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  #rooms { display:flex; gap:14px; align-items:flex-end; height:22px; }
+  #rooms i { width:9px; height:14px; border-radius:50% 50% 45% 45% / 65% 65% 35% 35%; background:#3a3029; transition:background .6s, box-shadow .6s, transform .6s; }
+  #rooms i.done { background:radial-gradient(circle at 50% 70%, #fff3d0 0 25%, #ffb347 60%); box-shadow:0 0 8px rgba(255,179,71,.7); }
+  #rooms i.now { background:#e8d6b2; transform:scale(1.25); animation:now 1.6s ease-in-out infinite; }
+  @keyframes now { 0%,100% { box-shadow:0 0 0 rgba(232,214,178,0); } 50% { box-shadow:0 0 12px rgba(232,214,178,.8); } }
+  #roomName { letter-spacing:.14em; text-transform:uppercase; font-size:13px; color:var(--lee); min-height:1.2em; }
+  #conn { position:absolute; top:8px; right:14px; font-size:13px; color:#ffb08a; }
+  #conn:empty { display:none; }
   #flameArea { position:relative; width:100%; flex:1; min-height:180px; border-radius:28px; touch-action:none;
     background:radial-gradient(ellipse at 50% 60%, rgba(255,179,71,.08), transparent 65%); }
   #flameArea.hold { background:radial-gradient(ellipse at 50% 60%, rgba(255,179,71,.18), transparent 70%); }
   #flameCv { position:absolute; inset:0; width:100%; height:100%; }
-  #touchHint { position:absolute; left:0; right:0; bottom:10px; font-size:12px; color:var(--muted); opacity:.6; pointer-events:none; }
-  #say { min-height:3.2em; font:italic 17px/1.45 Georgia,serif; color:var(--fg); max-width:30ch; transition:opacity .4s; }
-  #say.lee { color:var(--lee); }
-  #say .who { display:block; font:600 11px/1.2 system-ui,sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin-bottom:4px; font-style:normal; }
-  #say.lee .who { color:var(--lee); }
-  #task { font-weight:600; font-size:16px; max-width:30ch; min-height:1.4em; }
-  #task.out { color:#ffb08a; }
+  /* duimafdruk: toont de belangrijkste handeling (vasthouden) tot je ze één keer gedaan hebt */
+  #thumb { position:absolute; left:50%; bottom:3%; transform:translateX(-50%); white-space:nowrap; display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; transition:opacity .5s; }
+  #thumb.gone { opacity:0; }
+  #thumb .print { width:58px; height:70px; border-radius:50% 50% 46% 46%; border:2px solid rgba(255,230,190,.95);
+    background:rgba(20,14,9,.55) repeating-radial-gradient(ellipse at 50% 60%, rgba(255,225,180,.45) 0 2px, transparent 2px 6px);
+    box-shadow:0 0 18px rgba(255,200,120,.45); animation:press 1.8s ease-in-out infinite; }
+  @keyframes press { 0%,100% { transform:scale(1); opacity:.75; } 50% { transform:scale(.88); opacity:1; } }
+  #thumb span { font-size:15px; color:var(--lee); }
+  /* één regel van Lee: haar twijfel over deze kamer, of even wat ze net zei */
+  #say { min-height:3em; font:italic 18px/1.45 Georgia,serif; color:#ecdcbc; max-width:30ch; transition:opacity .35s; text-wrap:balance; }
+  #say.react { color:var(--lee); }
+  #say.fade { opacity:0; }
+  /* bladzijde uit het dagboek van een zuster: wat er vroeger gebeurde = wat jij nu doet */
+  #diary { display:none !important; max-width:32ch; padding:10px 14px 12px; border-radius:6px; text-align:left;
+    background:linear-gradient(180deg, rgba(232,214,178,.10), rgba(232,214,178,.05)); border-left:2px solid rgba(232,214,178,.35);
+    font:italic 16px/1.45 Georgia,serif; color:#e8d6b2; transition:opacity .5s; }
+  #diary:empty { display:none; }
+  #diary .who { display:block; font:600 10px/1.2 system-ui,sans-serif; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin-bottom:5px; font-style:normal; }
+  #diary.new { animation:page 1.2s ease; }
+  @keyframes page { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  #task { font-weight:600; font-size:16px; max-width:30ch; min-height:1.4em; text-wrap:balance; }
+  #task.help { animation:page .8s ease; }
+  #task.out { color:var(--lee); font-weight:500; }
+  #recal { background:none; border:0; min-width:0; padding:8px; color:var(--muted); font-size:14px; font-weight:400; text-decoration:underline; text-underline-offset:3px; }
   .row { display:flex; gap:10px; width:100%; justify-content:center; }
   #pad { width:100%; height:150px; flex:none; border:1px dashed var(--line); border-radius:24px;
     display:none; align-items:center; justify-content:center; color:var(--muted); touch-action:none; font-size:14px; }
@@ -64,6 +89,11 @@
   label { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:6px 0; }
   input[type=range] { flex:1; }
   select { font:inherit; background:#17120e; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:4px; }
+  /* black-out (climax): enkel je kaars blijft over, op zwart */
+  body.blackout, body.blackout #play { background:#000 !important; }
+  body.blackout #top, body.blackout #diary, body.blackout #say, body.blackout #task, body.blackout #pad,
+  body.blackout #play .row, body.blackout #dbgBox, body.blackout #thumb { visibility:hidden; }
+  body.blackout #flameArea { background:none !important; }
   #endCv { width:120px; height:160px; }
   #endLines { font:italic 21px/1.6 Georgia,serif; }
   #endLines span { display:block; opacity:0; animation:in 1.2s forwards; }
@@ -85,8 +115,8 @@
   <div class="flame"></div>
   <div class="story">
     <span>Vanavond gaat Leeuwstraat dicht.</span>
-    <span>Steek een kaars aan voor Lee.</span>
-    <span>Haar oudste herinneringen zijn gemaakt bij kaarslicht. Alleen in dat licht kan je ze terugzien.</span>
+    <span>Lee haalt haar herinneringen door elkaar.</span>
+    <span>Steek een kaars aan. In kaarslicht ziet ze weer hoe het was.</span>
   </div>
   <button id="btnStart">Steek een kaars aan</button>
   <p class="inapp" id="inAppWarn" hidden>Je opent dit in de browser van een app (bv. Google of Instagram). Open de link liefst in Safari of Chrome: daar werken je kaars en de bewegingssensor het best.</p>
@@ -96,20 +126,22 @@
 <!-- 2. kalibratie -->
 <section class="screen" id="calibrate">
   <div class="flame"></div>
-  <h1>Richt je kaars op de poort</h1>
-  <p id="calText">Richt de achterkant van je gsm op het kruis in het midden van de poort en tik.</p>
-  <button id="btnCal">Hier is de poort</button>
+  <h1>Opnieuw richten</h1>
+  <p id="calText">Houd je gsm als een zaklamp en richt op de QR-code links op de muur. Tik dan.</p>
+  <button id="btnCal">Hier</button>
 </section>
 
 <!-- 3. spelen -->
 <section class="screen" id="play">
-  <div id="top"><span id="roomName">&nbsp;</span><span><span class="dot" id="myColor"></span><span id="conn">verbinden…</span></span></div>
-  <div id="flameArea"><canvas id="flameCv"></canvas><div id="touchHint">tik · of houd vast</div></div>
+  <div id="top"><div id="rooms"><i></i><i></i><i></i><i></i><i></i></div><span id="roomName">&nbsp;</span></div>
+  <span id="conn"></span>
+  <div id="flameArea"><canvas id="flameCv"></canvas><div id="thumb"><div class="print"></div><span>Houd je duim op de kaars</span></div></div>
+  <div id="diary"></div>
   <div id="say"></div>
   <div id="task"></div>
   <div id="pad">Sleep met je vinger om te schijnen</div>
-  <div class="row"><button class="ghost" id="btnRecal">Herricht</button></div>
-  <details id="dbgBox">
+  <div class="row"><button id="recal">Wijst je kaars ernaast? Opnieuw richten</button></div>
+  <details id="dbgBox" hidden> <!-- enkel met ?debug in de url: bezoekers zien geen instellingen -->
     <summary>Test & instellingen</summary>
     <div class="dbg" id="dbg"></div>
     <label>Richten met
@@ -264,6 +296,22 @@ function onOrientation(e){
   pos.x = fx.filter(x, t); pos.y = fy.filter(y, t);
 }
 
+// Kalibreren zonder richten: wie op "Steek een kaars aan" tikt, staat met zijn gezicht naar de muur, waar hij net
+// de QR-code (links onderaan de projectie) scande. Die richting = de QR-code. Enkel links-rechts telt: op-neer meet
+// de gsm al t.o.v. de horizon. Houdt iemand zijn gsm plat om te lezen, dan wijst de achterkant naar de vloer en is
+// die richting onbetrouwbaar; dan nemen we de bovenrand (die wijst dan naar de muur, en kantel je de gsm omhoog,
+// dan krijgt de achterkant precies die richting). Wat ernaast zit, vangt het meeschuiven aan de rand op.
+function autoCalibrate(){
+  let y = yaw;
+  if (raw && S.mode === "back" && Math.abs(pitch) > 55){
+    const d = qrot(quatFromDevice(raw.a, raw.b, raw.g), POINT.top);
+    y = Math.atan2(d[0], -d[2]) * R2D;
+  }
+  yaw0 = y; pitch0 = 0;
+  fx.reset(); fy.reset(); pos = { x:0, y:0 };
+  ang = { yaw:0, pitch };
+  send({ t:"cal", yaw:0, pitch: +pitch.toFixed(2), auto:1 });
+}
 function calibrate(){
   yaw0 = yaw; pitch0 = pitch;
   fx.reset(); fy.reset(); pos = { x:0, y:0 };
@@ -311,37 +359,66 @@ document.addEventListener("visibilitychange", () => {
 function buzz(ms){ try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
 
 // ---------- verhaaltoestand (komt van de projectie) ----------
-const game = { room:0, roomName:"", task:"", lit:true, layers:[], done:false, hint:0, leeT:-1e9 };
-const has = (l) => game.layers.includes(l);
+const game = { room:0, roomName:"", task:"", lit:true, colored:false, done:false, hint:0, hintHold:0, prog:0, fixedT:-1e9, leeT:-1e9, climax:"", blackT:-1e9 };
+let heldOnce = false; // de duimafdruk verdwijnt na de eerste keer vasthouden
+try { heldOnce = sessionStorage.getItem("lee-held") === "1"; } catch {}
 let endShown = false;
 
 function onSt(m){
-  Object.assign(game, { room:m.room, roomName:m.roomName, task:m.task, lit:m.lit, layers:m.layers || [], done:m.done });
+  Object.assign(game, { room:m.room, roomName:m.roomName, task:m.task, lit:m.lit, colored:!!m.colored, done:m.done });
   $("roomName").textContent = m.done ? "" : m.roomName;
+  // vijf vlammetjes: hersteld / nu / nog niet (zelfde volgorde als op de muur)
+  [...$("rooms").children].forEach((el, i) => { el.className = m.done || i < m.room ? "done" : i === m.room ? "now" : ""; });
   $("task").textContent = m.task;
+  $("task").classList.toggle("help", !!m.task && m.help >= 3);
+  // Lee's twijfel over deze kamer (blijft staan); een reactie van Lee vervangt ze even (onSay)
+  const txt = m.diary || "";
+  if ($("diary").textContent !== txt){ $("diary").textContent = txt; if (!sayBusy) showLine(txt, false); }
   $("task").classList.toggle("out", !m.lit);
+  updateThumb();
   if (m.done && !endShown) showEnd(null);
   if (!m.done && m.started && $("end").classList.contains("on")) show("play");
 }
-let sayTimer = null;
-function onSay(m){
+// één regel tekst: wat Lee net zei blijft ±4,5 s staan, daarna komt haar twijfel over de kamer terug
+let sayTimer = null, sayBusy = false, lineTimer = null;
+function showLine(text, react){
   const el = $("say");
-  el.className = m.who === "lee" ? "lee" : "";
-  el.innerHTML = "";
-  if (m.who === "lee"){ const w = document.createElement("span"); w.className = "who"; w.textContent = "Lee"; el.appendChild(w); game.leeT = performance.now(); buzz([30, 60, 30]); }
-  el.appendChild(document.createTextNode(m.text));
-  el.style.opacity = 1;
-  clearTimeout(sayTimer); sayTimer = setTimeout(() => el.style.opacity = 0.55, 7000);
+  if (el.textContent === text && el.classList.contains("react") === !!react) return;
+  el.classList.add("fade");
+  clearTimeout(lineTimer);
+  lineTimer = setTimeout(() => { el.textContent = text; el.classList.toggle("react", !!react); el.classList.remove("fade"); }, el.textContent ? 300 : 0);
+}
+function onSay(m){
+  game.leeT = performance.now(); buzz([30, 60, 30]);
+  sayBusy = true; showLine(m.text, true);
+  clearTimeout(sayTimer); sayTimer = setTimeout(() => { sayBusy = false; showLine($("diary").textContent, false); }, 4500);
+}
+function updateThumb(){
+  const show = !heldOnce && game.lit && !game.done && !game.climax && $("play").classList.contains("on");
+  $("thumb").classList.toggle("gone", !show);
+}
+// Lee heeft gekozen: warme flits rond je kaars en een duidelijke trilling
+function onFixed(){ game.fixedT = performance.now(); game.prog = 0; buzz([40, 50, 120]); }
+// climax: bij de black-out wordt je scherm zwart, enkel je kaars blijft (groter) over: het enige licht in de zaal
+function setBlackout(on){ document.body.classList.toggle("blackout", on); }
+function onClimax(m){
+  game.climax = m.phase === "klaar" ? "" : m.phase;
+  if (m.phase === "overbelast") buzz([20, 40, 20, 40, 20, 40, 60]);
+  if (m.phase === "zwart"){ setBlackout(true); game.blackT = performance.now(); buzz(200); }
+  if (m.phase === "terug" || m.phase === "klaar") setBlackout(false);
 }
 function showEnd(m){
   endShown = true;
-  const lines = (m && m.lines) || ["Dit was het eerste licht in Leeuwstraat.", "Nu is het het laatste.", "Neem het mee."];
+  setBlackout(false);
+  const lines = (m && m.lines) || ["Wat van vandaag is, staat nu naast je.", "Wat van toen is, brandt in je hand.", "Neem het mee."];
+  if (m && m.restored) $("endPane").textContent = `Jouw kleur zit nu in het glasraam van de kapel. Lee is al ${m.restored === 1 ? "door één bezoeker" : `door ${m.restored} bezoekers`} een beetje hersteld.`;
   $("endLines").innerHTML = lines.map(l => `<span>${l.replace(/</g, "&lt;")}</span>`).join("");
   show("end"); updateBorder(); buzz([60, 80, 60, 80, 200]);
 }
 
 // ---------- de vlam (canvas) ----------
-// Lagen die je onderweg krijgt: licht (gang), tril (toren), buig (slaapzaal), kleur + stem (kapel)
+// De vlam voelt het koude licht van de fouten (hint 0..1): een koude gloed aan de rand, en ze beeft als je vasthoudt.
+// Na de kapel krijgt ze jouw kleur. Tijdens de black-out is ze het enige licht: groter.
 const fcv = $("flameCv"), fctx = fcv.getContext("2d");
 let bendV = 0, lastAng = null;
 function sizeFlame(){
@@ -351,7 +428,8 @@ function sizeFlame(){
 addEventListener("resize", sizeFlame);
 function drawFlame(g, w, h, t, o){
   g.clearRect(0, 0, w, h);
-  const s = Math.min(w * 0.5, h * 0.42), cx = w / 2, base = h * 0.62;
+  drawRing(g, w, h, t, o);
+  const s = Math.min(w * 0.5, h * 0.42) * (o.big || 1), cx = w / 2, base = h * 0.62;
   // kaars
   const cw = s * 0.32, ch = Math.max(s * 0.2, Math.min(s * 0.75, h * 0.9 - base - h * 0.06)); // ruimte laten voor de hint onderaan
   const cg = g.createLinearGradient(cx - cw/2, 0, cx + cw/2, 0);
@@ -370,7 +448,8 @@ function drawFlame(g, w, h, t, o){
   const tipX = cx + (o.bend * 0.6 + tremble * 0.25 + Math.sin(t/170)*0.04) * fh;
   const col = o.color;
   // gloed
-  const halo = g.createRadialGradient(cx, base - fh*0.45, 0, cx, base - fh*0.45, s*1.4);
+  // gloed: dooft uit voor de rand van het canvas, anders zie je (op zwart) een rechthoek
+  const halo = g.createRadialGradient(cx, base - fh*0.45, 0, cx, base - fh*0.45, Math.min(s*1.4, Math.min(cx, base - fh*0.45, h - (base - fh*0.45)) * 0.98));
   halo.addColorStop(0, hexA(col, o.voice ? 0.45 : 0.28)); halo.addColorStop(1, hexA(col, 0));
   g.fillStyle = halo; g.fillRect(0, 0, w, h);
   // vlam
@@ -383,27 +462,54 @@ function drawFlame(g, w, h, t, o){
   g.quadraticCurveTo(cx, base + s*0.06, cx - fw*0.5, base - s*0.04); g.fill();
   // blauwe kern
   g.fillStyle = "rgba(110,150,255,.22)"; g.beginPath(); g.ellipse(cx, base - s*0.07, fw*0.12, s*0.045, 0, 0, Math.PI*2); g.fill();
+  // koud licht in de buurt: een koude gloed aan de rand van de vlam (binnen de vlam: de rand van het scherm dient voor tracking)
+  if (o.cold > 0.02){
+    const cg2 = g.createRadialGradient(tipX, base - fh*0.55, fw*0.2, tipX, base - fh*0.55, fh*0.8);
+    cg2.addColorStop(0, "rgba(190,215,255,0)"); cg2.addColorStop(0.6, `rgba(190,215,255,${0.35 * o.cold})`); cg2.addColorStop(1, "rgba(190,215,255,0)");
+    g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = cg2; g.fillRect(0, 0, w, h); g.restore();
+  }
 }
 function hexA(hex, a){ const n = parseInt(hex.slice(1), 16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+// rond de kaars: een koude ring die volloopt zolang Lee twijfelt, en een warme flits als ze kiest
+let ringV = 0;
+function drawRing(g, w, h, t, o){
+  if (!o.ring) return;
+  ringV += ((game.prog || 0) - ringV) * 0.25;
+  const cx = w / 2, cy = h * 0.48, r = Math.min(w, h) * 0.36, lw = Math.max(3, r * 0.045);
+  const ft = (t - game.fixedT) / 900;
+  if (ringV > 0.01){
+    g.strokeStyle = "rgba(190,215,255,.18)"; g.lineWidth = lw; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = "rgba(205,225,255,.9)"; g.lineCap = "round"; g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + ringV * Math.PI * 2); g.stroke();
+  }
+  if (ft >= 0 && ft < 1){
+    const k = 1 - ft, gg = g.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * (1 + ft * 0.4));
+    gg.addColorStop(0, `rgba(255,200,120,${0.35 * k})`); gg.addColorStop(1, "rgba(255,200,120,0)");
+    g.fillStyle = gg; g.fillRect(0, 0, w, h);
+    g.strokeStyle = `rgba(255,210,140,${0.8 * k})`; g.lineWidth = lw; g.beginPath(); g.arc(cx, cy, r * (1 + ft * 0.3), 0, Math.PI * 2); g.stroke();
+  }
+}
 let lastHintBuzz = 0, lastFlameT = 0;
 function renderFlame(t){
   if (t - lastFlameT < 30){ requestAnimationFrame(renderFlame); return; }
   lastFlameT = t;
   if ($("play").classList.contains("on")){
     if (fcv.width < 2) sizeFlame();
-    // buigen: tegen de beweging in (laag "buig", vanaf de slaapzaal)
+    // buigen: tegen de beweging in
     const a = S.ray && !usingTouch ? { x: ang.yaw / 30, y: ang.pitch / 30 } : { x: pos.x, y: pos.y };
     if (lastAng){ const v = (a.x - lastAng.x) * 60; bendV += (Math.max(-1, Math.min(1, -v * 0.6)) - bendV) * 0.12; }
     lastAng = a;
-    const color = has("kleur") && myColor ? myColor : "#ffb347";
+    const color = game.colored && myColor ? myColor : "#ffb347", black = game.climax === "zwart";
     drawFlame(fctx, fcv.width, fcv.height, t, {
       lit: game.lit, color,
-      tremble: has("tril") ? game.hint : 0,
-      bend: has("buig") ? bendV : 0,
-      voice: has("stem") && t - game.leeT < 6000,
+      tremble: black ? 0 : game.hint * 0.25 + (game.hintHold ? 0.6 : 0),
+      bend: black ? 0 : bendV,
+      cold: black ? 0 : game.hint,
+      voice: black || t - game.leeT < 6000,
+      big: black ? 1.35 : 1,
+      ring: !black,
     });
-    // trillen ook voelen (Android): sneller naarmate je dichter bij iets bent
-    if (has("tril") && game.hint > 0.25 && t - lastHintBuzz > 700 - game.hint * 550){ buzz(12); lastHintBuzz = t; }
+    // het koude licht ook voelen (Android): sneller naarmate je dichter bij de fout bent
+    if (!black && game.lit && game.hint > 0.4 && t - lastHintBuzz > 900 - game.hint * 650){ buzz(game.hintHold ? 18 : 10); lastHintBuzz = t; }
   }
   if ($("end").classList.contains("on")){
     const ec = $("endCv");
@@ -425,6 +531,7 @@ function down(key){
   fingers.add(key);
   if (!first || holding) return;
   holding = true; area.classList.add("hold");
+  if (!heldOnce){ heldOnce = true; try { sessionStorage.setItem("lee-held", "1"); } catch {} updateThumb(); }
   send({ t:"tap" }); sendPos(true); buzz(15);
 }
 function up(key){
@@ -500,7 +607,6 @@ function connect(){
       if (myHue != null) document.body.style.setProperty("--hue", myHue);
       updateBorder();
       try { localStorage.setItem("lee-id", myId); } catch {}
-      $("myColor").style.background = myColor;
       setConn();
       if ($("full").classList.contains("on")) show(yaw0 == null && !usingTouch ? "calibrate" : "play");
     }
@@ -509,11 +615,14 @@ function connect(){
     if (m.t === "k") onAck(m.s);
     if (m.t === "st") onSt(m);
     if (m.t === "say") onSay(m);
-    if (m.t === "hint") game.hint = m.v;
+    if (m.t === "hint"){ game.hint = m.v; game.hintHold = m.hold || 0; game.prog = m.p || 0; }
+    if (m.t === "fixed") onFixed();
+    if (m.t === "climax") onClimax(m);
     if (m.t === "end") showEnd(m);
   };
 }
-function setConn(){ $("conn").textContent = connected ? (myId ? myId : "verbonden") : "verbinding weg…"; }
+// verbindingsstatus: enkel zichtbaar als er iets mis is (myId staat in het debugpaneel)
+function setConn(){ $("conn").textContent = connected ? "" : "verbinding zoeken…"; }
 
 // ~30 posities per seconde versturen (met h = vinger op het scherm)
 // Trage verbinding? Dan geen wachtrij opbouwen: de server bevestigt elke positie (k). Zolang de oudste
@@ -585,7 +694,8 @@ document.addEventListener("visibilitychange", () => {
 });
 setInterval(() => { evHz = evCount; evCount = 0; sentHz = sentCount; sentCount = 0; skipHz = skipCount; skipCount = 0; }, 1000);
 
-// ---------- debugweergave ----------
+// ---------- debugweergave (enkel met ?debug in de url) ----------
+if (new URLSearchParams(location.search).has("debug")) $("dbgBox").hidden = false;
 function fmt(n, d=1){ return n == null ? "–" : (n >= 0 ? " " : "") + n.toFixed(d); }
 function renderDebug(){
   if ($("dbgBox").open){
@@ -597,7 +707,7 @@ function renderDebug(){
       (S.ray && !usingTouch
         ? `straal yaw ${fmt(ang.yaw)}°  pitch ${fmt(ang.pitch)}°\n`
         : `x ${fmt(pos.x, 3)}  y ${fmt(pos.y, 3)}\n`) +
-      `vlam  ${game.lit ? "brandt" : "UIT"}  lagen ${game.layers.join("+") || "–"}  trillen ${game.hint}\n` +
+      `vlam  ${game.lit ? "brandt" : "UIT"}  ${game.colored ? "jouw kleur" : "warm"}  koud licht ${game.hint}${game.climax ? "  climax " + game.climax : ""}\n` +
       `trackingkleur ${myHue == null ? "–" : myHue + "°"}\n` +
       `sensor ${evHz} Hz   verzonden ${sentHz} Hz   overgeslagen ${skipHz}/s (trage verbinding)\n` +
       `ping naar server ${rtt == null ? "–" : rtt + " ms"}   kaal ${Number.isFinite(baseRtt()) ? Math.round(baseRtt()) + " ms" : "–"}   onderweg ${seq - acked}\n` +
@@ -632,14 +742,14 @@ $("optEdge").checked = S.edge; $("optEdge").onchange = e => { S.edge = e.target.
 $("optTouch").checked = S.touch; $("optTouch").onchange = e => { S.touch = e.target.checked; saveSettings(); setTouch(S.touch); if (!S.touch && yaw0 == null) show("calibrate"); };
 function updateCalText(){
   const side = S.mode === "back" ? "achterkant" : "bovenkant";
-  $("calText").textContent = S.ray
-    ? `Ga ergens in de kamer staan, richt de ${side} van je gsm op het kruis in het midden van de poort en tik. Daarna mag je rondwandelen.`
-    : `Richt de ${side} van je gsm op het kruis in het midden van de poort en tik.`;
+  $("calText").textContent = S.mode === "back"
+    ? "Houd je gsm als een zaklamp en richt op de QR-code links op de muur. Tik dan."
+    : `Richt de ${side} van je gsm op de QR-code links op de muur. Tik dan.`;
 }
 updateCalText();
 
 // ---------- flow ----------
-function startPlay(){ show("play"); sizeFlame(); }
+function startPlay(){ show("play"); sizeFlame(); updateThumb(); }
 $("btnStart").onclick = async () => {
   goFullscreen(); // moet vanuit een tik gebeuren
   let granted = true;
@@ -656,11 +766,13 @@ $("btnStart").onclick = async () => {
   if (granted && !S.touch){
     window.addEventListener("deviceorientation", onOrientation);
     // geen sensordata na 1,5 s? dan touchpad
-    setTimeout(() => {
-      // automatische fallback: niet opslaan, zodat een volgende poging weer de sensor probeert
-      if (!raw){ setTouch(true); $("optTouch").checked = true; touchStart(); }
-    }, 1500);
-    show("calibrate");
+    // geen richtstap: meteen spelen, en kalibreren zodra de sensor en de server er zijn
+    startPlay();
+    const t0 = performance.now(), wait = setInterval(() => {
+      if (raw && connected){ clearInterval(wait); if (yaw0 == null) autoCalibrate(); return; }
+      // geen sensordata na 1,5 s? dan touchpad (niet opslaan, zodat een volgende poging weer de sensor probeert)
+      if (!raw && performance.now() - t0 > 1500){ clearInterval(wait); setTouch(true); $("optTouch").checked = true; touchStart(); }
+    }, 50);
   } else {
     if (granted) window.addEventListener("deviceorientation", onOrientation);
     setTouch(true); touchStart();
@@ -669,8 +781,9 @@ $("btnStart").onclick = async () => {
 // touchpad: geen kruis om op te richten, dus meteen beginnen (cal = start van het verhaal)
 function touchStart(){ startPlay(); const wait = setInterval(() => { if (connected){ clearInterval(wait); calibrate(); } }, 100); }
 $("btnCal").onclick = () => { calibrate(); startPlay(); };
-$("btnRecal").onclick = () => { if (usingTouch){ calibrate(); } else { show("calibrate"); } };
+$("recal").onclick = () => { if (usingTouch){ calibrate(); } else { show("calibrate"); } };
 $("btnAgain").onclick = () => { endShown = false; send({ t:"again" }); $("say").textContent = ""; startPlay(); };
+document.addEventListener("visibilitychange", updateThumb);
 $("btnRetry").onclick = () => { if (ws) ws.close(); };
 </script>
 </body>

@@ -133,6 +133,18 @@ function client(url) {
   const wa2 = await a2.next((m) => m.t === "welcome");
   assert.deepStrictEqual([wa2.id, wa2.color], [wa.id, wa.color], "zelfde id en kleur na herladen");
 
+  // kalibreren op het scherm: tracker vraagt markers, projectie meldt waar ze staan, tracker meldt het resultaat
+  tr.sendJ({ t: "calib", on: 1 });
+  assert.strictEqual((await display.next((m) => m.t === "calib")).on, true, "calib van tracker naar projectie");
+  display.sendJ({ t: "calibmarks", marks: [{ id: 0, c: [[-1, 1], [-0.8, 1], [-0.8, 0.6], [-1, 0.6]] }, { id: 1, c: "fout" }] });
+  const cm = await tr.next((m) => m.t === "calibmarks");
+  assert.deepStrictEqual(cm.marks.map((m) => m.id), [0], "calibmarks naar de tracker, ongeldige markers vallen weg");
+  tr.sendJ({ t: "trackerinfo", text: "Gekalibreerd" });
+  assert.strictEqual((await display.next((m) => m.t === "trackerinfo")).text, "Gekalibreerd", "trackerinfo naar de projectie");
+  a.sendJ({ t: "calib", on: 1 }); // een gsm mag dat niet
+  tr.sendJ({ t: "calib", on: 0 });
+  assert.strictEqual((await display.next((m) => m.t === "calib")).on, false, "enkel de tracker kan kalibreren");
+
   // gsm weg -> projectie en tracker krijgen leave
   b.close();
   await display.next((m) => m.t === "leave" && m.id === wb.id);

@@ -4,7 +4,7 @@
 // - de projectie kan berichten terugsturen naar één gsm (veld "to")
 // - een tracker (role "tracker", camera achteraan) stuurt posities {t:"pos", id, x, z} door naar de projectie(s)
 //   en (YOLO-tracker) {t:"people", list:[{tid, x, z, id|null}]} met alle personen in beeld
-// - de projectie stuurt fysieke effecten {t:"fx", name, on} (lamp, wind, bel) door naar een fx-brug (role "fx"),
+// - de projectie stuurt fysieke effecten {t:"fx", name, on} (tl, bel, wind, scherm, lamp) door naar een fx-brug (role "fx"),
 //   bv. tools/fx-bridge.js die een slimme stekker of Arduino aanstuurt
 // Starten: npm install && npm start   (poort via PORT, max spelers via MAX_PLAYERS)
 
@@ -199,6 +199,10 @@ wss.on("connection", (ws) => {
     }
 
     if (ws.role === "tracker") {
+      // kalibreren op het scherm: de tracker vraagt de projectie om even markers te tonen (en weer weg te halen),
+      // en meldt kort wat hij vond (voor de HUD van de projectie)
+      if (msg.t === "calib") { toDisplays({ t: "calib", on: !!msg.on }); return; }
+      if (msg.t === "trackerinfo" && typeof msg.text === "string") { toDisplays({ t: "trackerinfo", text: msg.text.slice(0, 200) }); return; }
       if (msg.t === "pos" && players.has(msg.id) && Number.isFinite(msg.x) && Number.isFinite(msg.z)) {
         toDisplays({ t: "pos", id: msg.id, x: msg.x, z: msg.z, src: msg.src === "manual" ? "manual" : "camera" });
       }
@@ -217,6 +221,13 @@ wss.on("connection", (ws) => {
     if (ws.role === "display" && typeof msg.to === "string") {
       const p = players.get(msg.to);
       if (p) send(p.ws, msg);
+      return;
+    }
+    // de projectie toont de kalibratiemarkers: hun plek (genormaliseerd) naar de tracker(s)
+    if (ws.role === "display" && msg.t === "calibmarks" && Array.isArray(msg.marks)) {
+      const marks = msg.marks.slice(0, 8).filter((m) => m && Number.isInteger(m.id) && Array.isArray(m.c) && m.c.length === 4
+        && m.c.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)));
+      toTrackers({ t: "calibmarks", marks });
       return;
     }
     // fysiek effect van de projectie: enkel naam + aan/uit doorgeven

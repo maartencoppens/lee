@@ -2,35 +2,68 @@
 
 Interactieve installatie voor de expo over het vertrek van Arteveldehogeschool uit **campus Leeuwstraat**. De bezoeker scant een QR-code, en **zijn eigen gsm wordt een kaars**. Daarmee schijnt hij op een projectiemuur met vijf glasscherven: de herinneringen van het gebouw, Lee.
 
-Dit prototype speelt het **volledige verhaal** van begin tot einde. De beelden zijn nog getekende placeholders: de echte illustraties kan je er later in zetten zonder code te veranderen (zie [Eigen beelden](#eigen-beelden)).
+Dit prototype speelt het **volledige verhaal** van begin tot einde. De volledige verhaallijn en de visuele uitwerking staan in het project-document `verhaallijn-lee.md`. Ontbrekende beelden (bv. de foute versies) tekent de projectie zelf als placeholder, tot je ze in `public/shards/` zet (zie [Eigen beelden](#eigen-beelden)). De versie van voor dit verhaal staat in `_backup-voor-foute-herinneringen-2026-12-06/`.
 
-## Het verhaal in het kort
+## Het verhaal in het kort: foute herinneringen
 
-> _Vanavond gaat Leeuwstraat dicht. Steek een kaars aan voor Lee. Haar oudste herinneringen zijn gemaakt bij kaarslicht. Alleen in dat licht kan je ze terugzien._
+> _Vanavond gaat Leeuwstraat dicht. Lee haalt haar herinneringen door elkaar. Steek een kaars aan. In kaarslicht ziet ze weer hoe het was._
 
-Herinneringen zitten niet in muren, maar in wie ze beleeft. In elke kamer redt de bezoeker een herinnering, en elke herinnering is vollediger dan de vorige. Wat je in een kamer krijgt, heb je nodig in de volgende: je vlam krijgt er telkens een **laag** bij.
+Lee, het gebouw, haalt de tijden door elkaar: in haar herinneringen aan het klooster zitten dingen van de school van nu. **Wat koud en wit is in een herinnering, hoort er niet.** Je houdt je kaars erop, Lee twijfelt (het beeld springt heen en weer tussen toen en nu), en dan kiest ze: de herinnering klopt weer, het ding vliegt eruit als een witte vonk, en **het echte voorwerp gaat aan in de zaal**, naast de bezoeker.
 
-| # | Kamer | Zintuig | Wat je doet | Je vlam krijgt | Fysiek in de ruimte |
-|---|---|---|---|---|---|
-| 1 | **Kloostergang** (tutorial) | zicht | 4 wandkaarsen aansteken (tikken), op de geschilderde houders | **licht**: kan branden | – |
-| 2 | **Klokkentoren** | gehoor | spinnenweb wegbranden (vasthouden), touw: vasthouden en je gsm naar beneden trekken | **tril**: trilt bij geluid | bel uit de box |
-| 3 | **Slaapzaal** | tast | de rammelende grendel zoeken met je trillende vlam (tikken), luiken: vasthouden en opzij zwaaien | **buig**: buigt mee als je beweegt | waaier |
-| 4 | **Kapel** | stem | je vlam stil op het glasraam houden. Lee spreekt voor het eerst | **kleur** + **stem**: jouw kleur, Lee spreekt via je vlam | koor |
-| 5 | **Poort** (finale) | herkennen | vasthouden op de poort, dan de schakelaar in het klaslokaal van vandaag | – | **de echte lamp gaat aan** |
+| # | Kamer | Wat niet klopt (koud licht) | Gefixt op de muur | Echt in de zaal (fx) |
+|---|---|---|---|---|
+| 1 | **Kloostergang** | tl-armatuur tegen de balken | de wandkaarsen branden | `tl`: een tl-buis floept aan |
+| 2 | **Klokkentoren** | rode elektrische schoolbel naast de klok | de klok slaat één keer | `bel`: de schoolbel rinkelt |
+| 3 | **Slaapzaal** | het kaarsje bij het bed links is een **led-kaarsje** (koud, beweegt niet) | een echte vlam | `wind` (nog te kiezen: zie open punten) |
+| 4 | **Kapel** | een moderne **spot** onder de balk werpt een koude bundel op het altaar | het raam, met **jouw stukje** in jouw kleur | `scherm`: een scherm gaat aan |
+| 5 | **Poort** | door de **kier** tussen de deuren valt koud wit licht in plaats van warm → de poort gaat open: erachter **een klaslokaal van vandaag** | de kloosterbinnenplaats | `lamp`: de grote lamp |
 
-Daarna verschijnt het eindscherm op je gsm (_Dit was het eerste licht in Leeuwstraat. Nu is het het laatste. Neem het mee._) en kleurt **jouw stukje van het glasraam** in de kapel blijvend in jouw kleur.
+De eerste twee fouten zijn groot en duidelijk (de regel leren), daarna worden ze **steeds kleiner en subtieler**. `ROOMS.<kamer>.wrong.glow` bepaalt hoeveel extra koude gloed de projectie er nog bij tekent.
+
+Overal is het **dezelfde handeling**: vinger op de vlam houden terwijl je vlam op de fout staat (`CFG.fixS`, 2 s). Het verschil zit in het zoeken.
+
+**Climax: kortsluiting.** Haal je het lokaal uit de poort, dan staat alles van vandaag tegelijk aan (`vol`). Daarna hapert alles en springen alle scherven heen en weer (`overbelast`), en dan: **klik, alles uit** (`zwart`): echte voorwerpen, projectie en geluid. Enkel de kaars op je gsm brandt nog, groter. Na een paar seconden keren de herinneringen terug in kaarslicht (`terug`): juist, maar **niet heel**. Lee: _Alles wat niet klopte, was van jullie. Ik wilde jullie niet vergeten. … Het is beter. Nog niet juist. Maar beter._ Eindscherm: _Wat van vandaag is, staat nu naast je. Wat van toen is, brandt in je hand. Neem het mee._
 
 **Spelregels die doorheen het hele verhaal gelden**
 
-- **Individueel spelen, gedeelde ruimte.** Elke bezoeker speelt zijn eigen verhaal en doet elke kamer zelf. Anderen zijn een bonus, nooit een voorwaarde: met een tweede vlam in de kapel of op de poort gaat het sneller.
-- **Te snel bewegen dooft je kaars.** Steek ze opnieuw aan door te tikken op de **godslamp** (het rode lampje in de gang, brandt altijd), een brandende kaars, of de vlam van een andere speler. Wat je vlam al kon, blijft.
-- **Lee vergeet.** Kaarsen doven na 90 s, het web groeit terug, de luiken vallen dicht. Zo blijft elke kamer speelbaar voor wie erna komt.
-- **Gedeelde feedback.** De bel, de wind en de lamp voelt iedereen in de ruimte, ook wie nog in de gang staat. Het glasraam in de kapel loopt over de dag vol met de kleuren van alle bezoekers.
-- **Lee slaapt** als er 20 s niemand meer speelt. Dan blijft alleen het glasraam zachtjes zichtbaar.
-- **Wegwijzer.** De scherf van de kamer waar je naartoe moet, heeft een zacht pulserende rand. Op je gsm staan altijd de kamer en je opdracht.
-- Een volledige run duurt **±2 à 3 minuten**.
+- **Individueel spelen, gedeelde ruimte.** Elke bezoeker doet elke kamer zelf. Komt er iemand een kamer binnen die net hersteld is, dan glipt de fout na 1,5 s terug (`forgetOnEnterMs`): Lee vergeet weer.
+- **Samen herstellen.** Elke bezoeker die het einde haalt, herstelt de muur blijvend een beetje (`world.restored`): er zijn minder gaten in de scherven. Na `CFG.restoreFull` (30) bezoekers is er nog maar één gat per scherf, nooit nul. Het glasraam loopt vol met de kleuren van alle bezoekers.
+- **De black-out treft iedereen.** Tijdens de overbelasting en de black-out staat het spel van de anderen even stil (op hun gsm: _De stroom valt uit. Even wachten…_). Er loopt nooit meer dan één climax tegelijk: wie ondertussen aan de poort staat, wacht even.
+- **Te snel bewegen dooft je kaars.** Opnieuw aansteken door te tikken op de **godslamp** (het rode lampje in de gang), een brandende kaars (gang of kapel) of de vlam van een andere speler.
+- **Zoeken met je vlam en je oren.** Hoe dichter je vlam bij de fout, hoe meer ze het koude licht voelt: op de gsm krijgt ze een koude gloed (en zoemt de gsm op Android), en op de projectie zoemt het elektrische licht luider.
+- **Enkel Lee spreekt.** Onder je vlam staat Lee's twijfel (`TEXT.lee`). Die zegt wat ze zich herinnert en wat niet klopt, niet wat je moet doen.
+- **Vastlopen = de fout wordt duidelijker.** Zonder vooruitgang (`CFG.helpMs`, in de gang sneller): na ±6 s en ±12 s flikkert en zoemt de fout harder, en pas na ±20 s staat er een letterlijke uitleg op de gsm (`TEXT.task`).
+- **Lee vergeet.** Een herstelde herinnering blijft 30 s juist (`fixedShowMs`), daarna komt de fout terug voor wie erna komt.
+- **Lee slaapt** als er 20 s niemand meer speelt.
+- **Wegwijzer.** De scherf van de kamer waar je naartoe moet, heeft een zacht pulserende rand.
+- Een volledige run duurt **±2 minuten**.
 
-## Snel starten
+## Opstarten met één handeling (expo en testdag)
+
+Dubbelklik op **`Start Lee.command`** (macOS). Dat script (`start-lee.sh`):
+
+1. houdt de laptop wakker zolang Lee draait,
+2. start de server lokaal als `LEE_URL` naar deze laptop wijst (op Render draait die al online),
+3. wacht tot de server antwoordt,
+4. start de fx-brug (met `tools/fx-config.json` als die er is) en de camera-tracker **zonder venster** (met de bewaarde `calib.json`),
+5. opent de projectie in Chrome in **kiosk-modus**: volledig scherm, geen balken, geen cursor, geluid meteen aan.
+
+**Cmd+Q** sluit Chrome en stopt alles. Logs staan in `logs/`.
+
+Instellingen zet je in een bestand `start-lee.local` naast het script (staat niet in git), bijvoorbeeld:
+
+```bash
+LEE_URL=https://lee.jouwdomein.be   # server op Render (standaard: http://localhost:3000, dan start de server lokaal)
+CAMERA=1                            # andere webcam
+TRACKER=0                           # zonder camera-tracker
+JOIN_URL=https://iets.trycloudflare.com   # enkel bij een lokale server met tunnel: url in de QR-code
+```
+
+De eerste keer: geef de terminal toegang tot de camera (_Systeeminstellingen → Privacy en beveiliging → Camera_), en zet op de laptop meldingen uit (Niet storen), slaapstand en schermbeveiliging uit, en de Dock automatisch verbergen.
+
+**Wat bezoekers zien:** geen HUD, geen minikaart, geen foutmeldingen en geen instellingen. Zolang niemand speelt, staat er _Lee slaapt. Scan de code en steek een kaars aan._ op de muur. Voor jezelf: open de projectie met `?debug` in de url (of druk **D**) voor de HUD en foutmeldingen, en de gsm-pagina met `?debug` voor het paneel _Test & instellingen_.
+
+## Snel starten (ontwikkelen)
 
 Nodig: Node 18 of nieuwer.
 
@@ -53,9 +86,9 @@ Instellingen via omgevingsvariabelen: `PORT=3000` en `MAX_PLAYERS=6`.
 | Bestand | Wat |
 |---|---|
 | `server.js` | Node-server: serveert de pagina's, stuurt berichten door tussen gsm's, projectie, tracker en fx-brug, maakt de QR-code |
-| `public/lee-game.js` | **De spellogica**: verhaal, kamers, vlamlagen, teksten, timers. Zonder tekenen of netwerk, dus volledig testbaar. Gedeeld door projectie en tests |
-| `public/display.html` | Projectie: vijf scherven, kaarslicht en duisternis, de kamers tekenen en animeren, geluid (Web Audio, geen bestanden), debug-HUD, minikaart, QR-code |
-| `public/index.html` | Gsm: opening, kalibreren (richt op de poort), de vlam met haar lagen, tikken en vasthouden, verteltekst, eindscherm, touchpad-fallback, debugpaneel |
+| `public/lee-game.js` | **De spellogica**: verhaal, kamers en hun fouten, climax, teksten, timers. Zonder tekenen of netwerk, dus volledig testbaar. Gedeeld door projectie en tests |
+| `public/display.html` | Projectie: vijf scherven, kaarslicht en duisternis, de fouten met hun koude licht, de vonk, de climax, geluid (Web Audio, geen bestanden), debug-HUD, minikaart, QR-code |
+| `public/index.html` | Gsm: opening, automatisch kalibreren op de QR-code (geen richtstap), de vlam (koude gloed, jouw kleur, black-out), vasthouden en tikken, Lee's zinnen, eindscherm, touchpad-fallback, debugpaneel |
 | `public/lee-math.js` | Kamerinstellingen (`ROOM`, in meter) + straalwiskunde, gedeeld door projectie, tracker en tests |
 | `public/tracker.html`, `tracker-yolo/` | Trackers die de positie van elke bezoeker in de kamer bepalen (zie [Tracking](#tracking-waar-staat-iedereen)) |
 | `tools/fx-bridge.js` | Zet de effecten (lamp, wind, bel) om in echte acties via een url per effect |
@@ -68,16 +101,16 @@ Instellingen via omgevingsvariabelen: `PORT=3000` en `MAX_PLAYERS=6`.
 ### Gsm
 
 1. **Opening**: drie zinnen verschijnen één voor één. Tik _Steek een kaars aan_ → vraagt toestemming voor de bewegingssensor (iOS), houdt het scherm wakker, verbindt.
-2. **Richt je kaars op de poort**: richt op het kruis in het midden van de poort en tik _Hier is de poort_. Dat is meteen de start van het verhaal.
-3. **Spelen**: bovenaan de kamer, in het midden je vlam, daaronder de verteltekst (of Lee, vanaf de kapel) en je opdracht.
-   - **Tik** ergens op de vlam = tikken.
-   - **Vinger op de vlam laten liggen** = vasthouden. Beweeg intussen je gsm om te trekken of te zwaaien.
+2. **Geen richtstap**: wie tikt, staat met zijn gezicht naar de muur, waar hij net de QR-code scande (links onderaan de projectie). Die richting wordt automatisch "de QR-code" (enkel links-rechts; op-neer meet de gsm al t.o.v. de horizon). Houdt iemand zijn gsm plat, dan telt de bovenrand. Wat ernaast zit, vangt het meeschuiven aan de rand op. De kaars brandt meteen op de muur, en het verhaal begint.
+3. **Spelen**: bovenaan de kamer, in het midden je vlam, daaronder Lee's twijfel over deze kamer, wat ze net zei en, enkel als je vastzit, een korte letterlijke uitleg.
+   - **Vinger op de vlam laten liggen** = vasthouden: zo houd je je vlam op een fout.
+   - **Tik** ergens op de vlam = tikken: enkel nodig om je kaars opnieuw aan te steken.
 4. **Eindscherm** met je vlam in jouw kleur. _Nog eens_ begint opnieuw.
-5. _Herricht_ als de lamp verschoven is: je voortgang blijft. Herladen mag ook: je houdt je id, kleur en voortgang.
+5. _Wijst je kaars ernaast? Opnieuw richten_: richt op de QR-code links op de muur en tik. Je voortgang blijft. Herladen mag ook: je houdt je id, kleur en voortgang.
 
 **Gebaren van de browser staan uit tijdens het spelen**: knijpen om te zoomen (ook op iOS, dat `user-scalable=no` negeert), dubbeltikken, het vergrootglas en menu bij lang drukken, tekstselectie, scrollen en naar beneden trekken om te herladen. De pagina staat vast; enkel het debugpaneel scrollt nog (buiten de vlam). Je mag met meerdere vingers op de vlam drukken: je houdt vast zolang er minstens één vinger op ligt. Op Android gaat de pagina bij de start volledig scherm. Opent iemand de link in de browser van een app (Google-app, Instagram, …), dan vraagt het startscherm om Safari of Chrome te gebruiken: die app-browsers hebben vaak eigen gebaren op lang drukken.
 
-Wat je vlam op de gsm doet, hoort bij het verhaal: ze **trilt** (en de gsm zoemt, op Android) als je dicht bij de grendel komt, **buigt** tegen je beweging in, krijgt **jouw kleur** na de kapel, en gloeit op als Lee spreekt. Gedoofd zie je een rookpluimpje.
+Wat je vlam op de gsm doet, hoort bij het verhaal: ze krijgt een **koude gloed** (en de gsm zoemt, op Android) als je dicht bij een fout komt, **beeft** als je vasthoudt en Lee twijfelt, **buigt** tegen je beweging in, krijgt **jouw kleur** na de kapel, en gloeit op als Lee spreekt. Bij de **black-out** wordt het scherm zwart en blijft enkel je kaars over, groter. Gedoofd zie je een rookpluimpje.
 
 ### Projectie (toetsen)
 
@@ -88,72 +121,78 @@ Wat je vlam op de gsm doet, hoort bij het verhaal: ze **trilt** (en de gsm zoemt
 | `D` | debug-HUD en minikaart aan/uit |
 | `Q` | QR-code aan/uit |
 | `R` | spel resetten (iedereen terug naar de gang; het glasraam blijft) |
-| `G` | glasraam leegmaken (bv. 's ochtends voor de expo) |
+| `G` | glasraam en herstelde muur leegmaken (bv. 's ochtends voor de expo) |
 | `O` | alle interactieve plekken omcirkelen, met de aim-assist als tweede cirkel |
 | `L` | donkerte aan/uit (handig met `O`) |
 | `+` / `-` | lamp groter / kleiner |
 | `M` | minikaart |
 | `E` | rand meeschuiven (straal-modus) |
-| `1` / `2` / `3` | fysiek effect testen zonder te spelen: lamp / wind / bel (aan-uit) |
+| `1` – `5` | echt voorwerp testen zonder te spelen: tl / bel / wind / scherm / lamp (aan-uit) |
+| `B` | black-out testen: alle echte voorwerpen uit |
 
-De HUD toont per speler: Hz, vertraging, kamer, of de kaars uit is, de vlamlagen, of hij vasthoudt en zijn lampsnelheid `v` (schermbreedtes per seconde). Daaronder de laatste gebeurtenissen (kamer klaar, fx aan/uit).
+De HUD toont de stand van de echte voorwerpen, het glasraam, hoeveel bezoekers de muur al herstelden en de fase van de climax. Per speler: Hz, vertraging, kamer en stap, of de kaars uit is, hoeveel Lee twijfelt, of hij vasthoudt en zijn lampsnelheid `v` (schermbreedtes per seconde). Daaronder de laatste gebeurtenissen (wie wat uit welke kamer haalde, fx aan/uit, climax).
 
 **Robuust tijdens de expo**
 
 - De projectie bewaart de voortgang van alle spelers elke 2 s (localStorage). Herlaadt de projectie, dan speelt iedereen gewoon verder. Een gsm die posities stuurt maar die het spel niet kent, begint automatisch in de gang.
-- Het glasraam wordt bewaard tot je `G` drukt. Is het vol (24 stukjes), dan krijgt het oudste stukje de nieuwe kleur.
+- Het glasraam en de herstelde muur worden bewaard tot je `G` drukt. Is het raam vol (21 stukjes), dan krijgt het oudste stukje de nieuwe kleur.
 
 ## Aanpassen
 
 Alles wat het spel bepaalt, staat bovenaan `public/lee-game.js`:
 
-- **`CFG`**: alle tijden en afstanden. Bijvoorbeeld `snuffSpeed` en `snuffTime` (hoe snel je mag bewegen voor je kaars dooft), `assist` (aim-assist), `kapelStillS` (hoe lang stilhouden), `poortHoldS`, `candleBurnMs`, `restAfterMs`, `panes` (stukjes in het glasraam).
-- **`ROOMS`**: waar alles in elke scherf staat, in scherfcoördinaten (`u`, `v` van 0 tot 1, `r` = straal als fractie van de scherfbreedte). Controleer met `L` + `O` op de projectie.
-- **`TEXT`**: alle teksten op de gsm (opdrachten, verteller, Lee, eindtekst). De openingstekst staat in `public/index.html`.
+- **`CFG`**: alle tijden en afstanden. Bijvoorbeeld `fixS` (hoe lang vasthouden op een fout), `snuffSpeed` en `snuffTime` (hoe snel je mag bewegen voor je kaars dooft), `assist` (aim-assist), `hintRange` (vanaf waar je vlam het koude licht voelt), `fixedShowMs`, `climaxMs` (duur van elke fase van de climax), `restoreFull`, `helpMs`, `restAfterMs`.
+- **`ROOMS`**: waar alles in elke scherf staat, in scherfcoördinaten (`u`, `v` van 0 tot 1, `r` = straal als fractie van de scherfbreedte). `wrong` is de fout in elke kamer (en `poort.klas` het lokaal achter de poort). Leg die op het geschilderde voorwerp zodra je `<kamer>-fout.jpg` hebt. Controleer met `L` + `O` op de projectie.
+- **`TEXT`**: alle teksten op de gsm (`lee` = de twijfel per stap, `fixed` = wat Lee zegt na een fix, `task` = de uitleg als je vastzit, `climax`, `end`). De openingstekst staat in `public/index.html`.
+- **`FX_OF`**: welk echt voorwerp bij welke kamer hoort.
 
-In `public/display.html` staan bovenaan `CFG` (lampgrootte, donkerte, verhouding van de scherven, hoeveel groter de poort is) en `SHARDS` (vorm en kanteling van elke scherf). De volgorde op de muur is links → rechts: gang, toren, **poort (midden)**, slaapzaal, kapel. Het kalibratiekruis ligt zo midden in de poort.
+In `public/display.html` staan bovenaan `CFG` (lampgrootte, donkerte, verhouding van de scherven, hoeveel groter de poort is, en `fxSide`: in welke richting de vonk vliegt, naar waar elk echt voorwerp in de zaal staat) en `SHARDS` (vorm en kanteling van elke scherf). De volgorde op de muur is links → rechts dezelfde als in het verhaal: gang, toren, slaapzaal, kapel, **poort** (finale, iets groter). Zo loopt het verhaal van links naar rechts over de muur. Er is geen kalibratiekruis meer: de QR-code links onderaan (onder de gang, waar het verhaal begint) is het richtpunt. De volgorde staat in `WALL` in `public/lee-game.js`.
 
 ### Eigen beelden
 
-Zet een afbeelding per kamer in `public/shards/` met de naam van de kamer: `gang.jpg`, `toren.jpg`, `poort.jpg`, `slaapzaal.jpg`, `kapel.jpg` (staand, verhouding ongeveer 0,72 : 1). Is het bestand er, dan gebruikt de projectie het als achtergrond in plaats van de getekende placeholder. De interactieve delen (kaarsen, web, touw, luiken, glasraam, deuren) blijven er bovenop getekend, dus laat die plekken in je illustratie leeg of rustig, en pas zo nodig `ROOMS` aan.
+Alle beelden staan in `public/shards/`, staand, 1440 × 2000 px. Een beeld dat ontbreekt, tekent de projectie zelf als placeholder.
 
-**Al klaar:** `gang.jpg` (vier geschilderde kaarshouders + rode lantaarn als godslamp) en `toren.jpg` (klok en touw in het midden). `ROOMS` is op die beelden afgestemd. Bij een echt beeld tekent de projectie enkel wat moet veranderen: in de gang de vlammen op de lonten, in de toren het web en het luiden (de toren trilt, licht golft over het brons, stof valt, duiven vliegen op). De geschilderde klok en het touw worden niet overgetekend.
+| Bestand | Wat |
+|---|---|
+| `<kamer>.jpg` | de **juiste** herinnering (toen, warm kaarslicht). Voor `gang`, `toren`, `slaapzaal`, `kapel`. |
+| `<kamer>-fout.jpg` | **dezelfde** kamer, pixel voor pixel, met het voorwerp van nu erin en zijn koude licht. Zolang het ontbreekt, tekent de projectie een placeholder (tl, schoolbel, ventilator, digibord, badgelezer) met een koude gloed. |
+| `poort.jpg` | de poort, dicht. `poort-fout.jpg` mag (badgelezer), anders tekent de projectie die. |
+| `poort-open.jpg` | open poort, erachter het klaslokaal van vandaag (heb je al). |
+| `poort-toen.jpg` | open poort, erachter de kloosterbinnenplaats bij lantaarnlicht (zonder dit beeld: warm donker met twee vlammetjes). |
 
-**Slaapzaal:** twee beelden van dezelfde kamer: `slaapzaal.jpg` (nacht, luiken dicht, met een klein zwart haakje als grendel op de rechterluik) en `slaapzaal-open.jpg` (ochtend, luiken open, gordijn waait binnen). Ze moeten precies op elkaar liggen. Als je de grendel lostikt, glinstert en rammelt hij even. Tijdens het opzij duwen schemert het ochtendbeeld al een beetje door; zijn de luiken open, dan vloeit de hele kamer in ±1,5 s over van nacht naar ochtend en dwarrelt er stof in het licht. Vallen de luiken weer dicht, dan vloeit ze langzaam terug.
+**Werkwijze:** maak eerst de juiste versie warm (het blauwe maanlicht in gang, toren en slaapzaal botst met "koud = fout"), en maak de foute versie door **enkel de plek van het voorwerp** te bewerken (inpainting). Zo liggen ze vanzelf op elkaar. Controleer met twee lagen op _Difference_: enkel het voorwerp en zijn gloed mogen oplichten. Zet daarna `ROOMS.<kamer>.wrong` op het geschilderde voorwerp (`L` + `O` op de projectie).
 
-**Kapel:** `kapel.jpg` (spitsboograam met kleurloos grijs glas boven een altaar met drie kaarsen). Het raam heeft 21 stukjes glas: twee bogen met elk 2 × 4 ruitjes en 2 puntige stukken bovenaan, plus de ruit helemaal bovenaan. Hun hoekpunten staan in `ROOMS.kapel.panes`, en het aantal bezoekers dat het raam vult (`CFG.panes`) volgt daaruit. Elke bezoeker die klaar is, kleurt één stukje (van onder naar boven, de ruit als laatste). De kleur ligt als tint over het geschilderde glas, zodat het lood en de textuur zichtbaar blijven. Wie in de kapel stilhoudt, ziet zijn eigen stukje al oplichten. De vlammen van de altaarkaarsen komen op de geschilderde lonten. Een nieuw kapelbeeld met een ander raam? Dan moet je `ROOMS.kapel.panes` opnieuw opmeten.
+**Wat de projectie erbovenop tekent:** de koude gloed en het flikkeren van de fout (luider bij vastlopen), het twijfelen (het beeld springt heen en weer tussen `-fout` en juist zolang iemand vasthoudt), de vonk naar het echte voorwerp, de vlammen op de geschilderde lonten (gang en kapel, als de kamer hersteld is), het slaan van de klok (toren), de kleuren in het glasraam (kapel), de gaten in de scherven (nog niet heel) en de climax.
 
-**Poort:** drie beelden van exact dezelfde plek: `poort.jpg` (oude poort, dicht, met een kier licht), `poort-open.jpg` (deuren open, daarachter een donker klaslokaal van vandaag, met een witte schakelaar rechts naast de poort) en `poort-licht.jpg` (dezelfde klas met het licht aan). Terwijl je de deuren openduwt, gloeit de kier op. Gaat de poort open, dan vloeit het open beeld in ±1,5 s over en schemert de klas door de duisternis; de schakelaar licht zachtjes op tot iemand erop tikt. Tik je, dan springt het licht snel aan (samen met de echte lamp). Gaat de lamp uit en valt de poort dicht, dan vloeit alles langzaam terug.
+**Kapel:** het raam heeft 21 stukjes glas. Hun hoekpunten staan in `ROOMS.kapel.panes`, en het aantal bezoekers dat het raam vult (`CFG.panes`) volgt daaruit. Wie de kapel herstelt, kleurt één stukje (van onder naar boven). De kleur ligt als tint over het geschilderde glas. Een nieuw kapelbeeld met een ander raam? Dan moet je `ROOMS.kapel.panes` opnieuw opmeten.
 
-Alle vijf kamers hebben nu een eigen beeld; de getekende placeholders worden enkel nog gebruikt als een beeld ontbreekt.
+Niet meer gebruikt: `slaapzaal-open.jpg`, `poort-licht.jpg` en de oude `shard1-3.jpg`.
 
-De oude scherven (`shard1-3.jpg`) staan er nog, maar worden niet meer gebruikt: er zitten moderne voorwerpen in geschilderd van het vorige concept.
+## Echte voorwerpen (fx-brug)
 
-## Lamp, waaier en bel (fx-brug)
+De projectie stuurt de echte voorwerpen als `{t:"fx", name, on}` naar de server, die ze doorgeeft aan een **fx-brug**:
 
-De projectie stuurt de fysieke effecten als `{t:"fx", name, on}` naar de server, die ze doorgeeft aan een **fx-brug**:
-
-- `lamp` aan/uit: de echte lamp (schakelaar in de poort, brandt 7 s)
-- `wind` aan/uit: de waaier (zolang de luiken in de slaapzaal open zijn, 15 s)
-- `bel` aan (en na 2,5 s uit): als iemand de klok luidt. Het geluid zelf komt al uit de projectielaptop: sluit daar de box op aan.
+- `tl`, `wind`, `scherm`, `lamp`: aan als iemand de fout uit die kamer haalt (gang, slaapzaal, kapel, poort). Ze blijven aan tot de black-out (vangnet: na `CFG.fxOnMs` sowieso uit).
+- `bel`: aan (en na 2,5 s uit) als iemand de schoolbel uit de toren haalt, en nog eens tijdens de overbelasting. Het geluid komt ook uit de projectielaptop.
+- **Black-out**: alle voorwerpen krijgen tegelijk `on:false`.
 
 ```bash
 npm run fx                                         # enkel loggen
 node tools/fx-bridge.js tools/fx-config.json       # met jouw urls
 ```
 
-Kopieer `tools/fx-config.example.json` naar `tools/fx-config.json` en vul per effect een url in voor _aan_ en _uit_. Dat werkt met bijvoorbeeld een **Shelly**-stekker (`http://<ip>/relay/0?turn=on`) of een Arduino/ESP32 met een kleine webserver. Testen zonder hardware: toets `1`, `2` of `3` op de projectie.
+Kopieer `tools/fx-config.example.json` naar `tools/fx-config.json` en vul per voorwerp een url in voor _aan_ en _uit_. Dat werkt met bijvoorbeeld een **Shelly**-stekker (`http://<ip>/relay/0?turn=on`) of een Arduino/ESP32 met een kleine webserver. Testen zonder hardware: toetsen `1` tot `5` en `B` op de projectie.
 
 ## Testen
 
 ```bash
-npm test        # server, straalwiskunde, spellogica (19 scenario's) en fx-brug — geen browser nodig
+npm test        # server, straalwiskunde, spellogica (21 scenario's) en fx-brug — geen browser nodig
 npm run e2e     # end-to-end in een echte Chrome (zie hieronder)
 ```
 
-**`test/game-test.js`** speelt het hele verhaal na met virtuele spelers: elke kamer, aim-assist, vasthouden en trekken, de grendel zoeken, stilhouden, kaars doven en opnieuw aansteken (godslamp, kaars, andere speler), Lee vergeet, individueel spelen, twee spelers die versnellen, het glasraam dat volloopt, Lee die in slaap valt, voortgang bewaren en terugzetten.
+**`test/game-test.js`** speelt het hele verhaal na met virtuele spelers: elke fout vinden en vasthouden (en dat tikken of ernaast schijnen niets doet), het koude licht dat sterker wordt naarmate je dichterbij komt, de echte voorwerpen per kamer, het glasraam, de poort met het lokaal, de volledige climax (alles aan, overbelasting, black-out, terug, einde), andere spelers die stilstaan tijdens de black-out, nooit twee climaxen tegelijk, Lee die vergeet als iemand binnenkomt, kaars doven en opnieuw aansteken, de hulp bij vastlopen, de herstelde muur die telt, voortgang bewaren en terugzetten.
 
-**`test/e2e.py`** start de server en opent in een headless Chrome de projectie en twee echte gsm-pagina's (op gsm-formaat, in touchpad-modus), plus een nep-gsm in straal-modus en een fx-brug. Het speelt het volledige verhaal en controleert 43 dingen, onder meer: alle kamers en teksten op de gsm, de vlam die trilt bij de grendel, kaars doven en opnieuw aansteken, een laatkomer, de bel/wind/lamp bij de fx-brug, het eindscherm en het glasraam, de projectie herladen midden in het spel, de gsm herladen, _Nog eens_, Lee die in slaap valt, en dat er geen JavaScript-fouten zijn. Screenshots komen in `test/screens/`.
+**`test/e2e.py`** start de server en opent in een headless Chrome de projectie en twee echte gsm-pagina's (op gsm-formaat, in touchpad-modus), plus een nep-gsm in straal-modus en een fx-brug. Het speelt het volledige verhaal en controleert 47 dingen, onder meer: alle kamers en Lee's zinnen op de gsm, de vlam die het koude licht voelt, elke fout vinden (ook met een nep-gsm in straal-modus), elk echt voorwerp bij de fx-brug, de climax tot en met de black-out (gsm zwart, alles uit) en de terugkeer, het eindscherm, het glasraam en de herstelde muur, een laatkomer voor wie Lee weer vergeet, kaars doven en opnieuw aansteken, de projectie en de gsm herladen, _Nog eens_, Lee die in slaap valt, en dat er geen JavaScript-fouten zijn. Screenshots komen in `test/screens/`.
 
 **`test/slow-line.py`** zet een proxy tussen gsm en server die maar 800 B/s doorlaat met 150 ms vertraging, laat de gsm 30 s bewegen en meet hoe ver de lamp achterloopt. Moet onder 1 s blijven (vroeger liep dat op tot 6 s en meer). Draaien met `python3 test/slow-line.py`.
 
@@ -170,15 +209,15 @@ Eenmalig installeren: `pip install playwright && python -m playwright install ch
 Laat testers spelen zonder uitleg. Noteer per tester: toestel, tijd per kamer (HUD-log), waar ze vastliepen, en wat ze erover zeggen.
 
 1. **Opening**: lezen ze de drie zinnen? Weten ze wat ze moeten doen na het kalibreren?
-2. **Gang**: vinden ze de kaarsen zonder hulp? Snappen ze dat tikken op de vlam "aansteken" is?
-3. **Kaars doven**: doven ze per ongeluk? Te vaak (`snuffSpeed` hoger) of nooit (lager)? Vinden ze de godslamp om opnieuw aan te steken?
-4. **Toren**: snappen ze vasthouden + gsm naar beneden trekken? Hoe lang duurt het?
-5. **Slaapzaal**: zoeken ze de grendel met de trillende vlam, of tikken ze willekeurig? Voelen ze de waaier en verbinden ze die met de luiken?
-6. **Kapel**: lukt stilhouden (`stillSpeed`, `kapelStillS`)? Merken ze dat Lee nu spreekt?
-7. **Poort en einde**: zien ze de echte lamp aangaan? Lezen ze het eindscherm? Zoeken ze hun kleur in het glasraam?
-8. **Wegwijzer**: weten ze telkens naar welke scherf ze moeten (pulserende rand, kamernaam op de gsm)?
-9. **Samen**: twee of drie mensen tegelijk. Storen ze elkaar? Worden ze nieuwsgierig door de bel of wind van een ander?
-10. **Totale tijd**: doel ±3 minuten. Welke kamer duurt te lang?
+2. **De regel**: zien ze in de gang meteen dat het koude, witte ding niet klopt? Hoe lang duurt het tot ze vasthouden?
+3. **Vasthouden**: snappen ze dat ze hun vinger moeten laten liggen? Zien ze dat Lee twijfelt (het beeld flikkert)?
+4. **De vonk**: kijken ze om naar het echte voorwerp dat aangaat? Leggen ze het verband met wat ze op de muur deden?
+5. **Zoeken**: worden de fouten verderop te moeilijk of te makkelijk? Gebruiken ze de koude gloed op hun gsm of het gezoem?
+6. **Kaars doven**: doven ze per ongeluk? Vinden ze de godslamp om opnieuw aan te steken?
+7. **Poort**: verrast het lokaal achter de poort? Snappen ze dat dat ook "fout" is?
+8. **Climax**: wat zeggen ze bij de black-out? Kijken ze naar hun gsm als enige licht? Begrijpen ze "beter, nog niet juist"?
+9. **Samen**: twee of drie mensen tegelijk. Hoe vinden anderen het dat de black-out ook hun spel even stilzet?
+10. **Totale tijd**: doel ±2 minuten. Welke kamer duurt te lang?
 
 ## Tracking: waar staat iedereen?
 
@@ -201,7 +240,7 @@ Tot nu toe stuurde de gsm een x/y op de muur. Wandel je na het kalibreren een st
 
 1. Elke gsm krijgt van de server een **trackingkleur** (fel rood, groen, blauw, geel, …) en toont die als dikke rand rond het scherm. Het scherm kijkt naar de bezoeker, dus naar een camera achter hem.
 2. De tracker zoekt per kleur de lichtvlek in het camerabeeld en zet die via een **homografie** om naar een positie `x, z` in meter op gsm-hoogte (`ROOM.phoneHeight`).
-3. Bij het kalibreren richt de bezoeker op het kruis (in het midden van de poort). De projectie weet waar hij staat en rekent uit welke hoek dat zou moeten zijn: het verschil is de offset.
+3. Bij het starten kijkt de bezoeker naar de QR-code (links onderaan de projectie); bij _Opnieuw richten_ richt hij erop. De projectie weet waar hij staat en rekent uit welke hoek dat zou moeten zijn: het verschil is de offset.
 4. Daarna: straal = positie + (hoeken + offset), gesneden met de muur (`z = 0`).
 
 **Kamer instellen**: pas de maten bovenaan `public/lee-math.js` aan (breedte en hoogte van het beeld, hoogte van de onderkant, …). Wereld: `x` langs de muur, `z` de kamer in.
@@ -252,7 +291,7 @@ Een Python-tracker die de browsertracker kan vervangen. In plaats van enkel de g
 | ------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `tracker-yolo/tracker.py`       | Camera, YOLO-pose, koppelen, versturen, voorbeeldvenster                                               |
 | `tracker-yolo/linking.py`       | Testbare kern: homografie, voetpunt, kleurvlekken, vlek → pols, koppel-logica, One Euro, loop-kalibratie |
-| `tracker-yolo/room.json`        | De 4 merktekens op de vloer (meter) en de kamermaten. Gelijk houden met `ROOM` in `public/lee-math.js` |
+| `tracker-yolo/room.json`        | De maten van de projectie op de muur en van de kamer (meter). Gelijk houden met `ROOM` in `public/lee-math.js` |
 | `tracker-yolo/calib.json`       | Wordt gemaakt bij het kalibreren en bij het starten geladen                                            |
 | `tracker-yolo/tests/`           | `pytest`-tests, zonder camera of model                                                                 |
 
@@ -281,24 +320,22 @@ python tracker.py --camera 0 --server ws://localhost:3000
 - Andere webcam: `--camera 1`. Zwaarder maar nauwkeuriger model: `--model yolo11s-pose.pt`. Zonder venster (enkel statusregels): `--no-window`. Alle opties: `python tracker.py --help`.
 - Laat **maar één tracker tegelijk** draaien (deze of `/tracker` in de browser), anders sturen ze allebei posities.
 
-**Kalibreren (vervangt het tekenen van de zone)**
+**Kalibreren: niets op de vloer**
 
-1. Plak 4 kruisjes op de vloer op de plekken uit `room.json` (standaard x = −1 en +1 m, z = 1,5 en 3,5 m van de muur).
-2. Druk **C** in het voorbeeldvenster. Het venster zegt _Ga op merkteken 1 staan … en druk SPATIE_.
-3. Ga met je voeten op kruisje 1 staan en druk **SPATIE** (of laat iemand anders drukken). De tracker middelt 1 seconde je voetpunt. Staan er meerdere mensen in beeld, dan meet hij de grootste (dichtst bij de camera); die krijgt het label _MEET_.
-4. Herhaal voor 2, 3 en 4. De kalibratie wordt opgeslagen in `calib.json`.
-5. Controleer meteen: het **raster van 1 m** en de 4 merktekens worden terug op het camerabeeld getekend. Liggen de gele kruisjes op de tape en lopen de lijnen evenwijdig met de vloertegels, dan klopt het.
+De camera ziet de projectie op de muur, en van die projectie kennen we de maten (`wallWidth`, `wallHeight`, `wallBottom`, `wallCenterX` in `room.json`, gelijk aan `ROOM` in `public/lee-math.js`). Daaruit rekent de tracker uit waar de camera hangt en hoe ze kijkt, en dus waar de vloer ligt.
 
-**Kalibreren door te klikken** (handig als de laptop zelf de camera is, of als je alleen bent)
+1. Zorg dat de camera de **hele projectie** ziet, en de vloer waar mensen staan.
+2. Druk **S** in het voorbeeldvenster, of start met `--auto-calib` (`start-lee.sh` doet dat bij elke start). De projectie toont even vier zwart-witte markers in de hoeken (± 2 s), de tracker vindt ze en de projectie gaat terug naar het spel.
+3. De tracker meldt wat hij vond, ook in de HUD van de projectie (`?debug`), bijvoorbeeld: _Gekalibreerd (4/4 markers, fout 0,7 px). Camera op 2,72 m hoogte, 6,22 m van de muur._ **Klopt die hoogte en afstand ongeveer?** Dan is het goed. Het raster (G) ligt dan op de vloer.
+4. De zoom van de webcam schat hij uit het perspectief van de muur. Nauwkeuriger: geef de hoogte van de camera mee (`--cam-height 2.7`, of `CAM_HEIGHT=2.7` in `start-lee.local`), of de diagonale kijkhoek uit de specificaties (`--fov 78`).
 
-1. Zorg dat de 4 kruisjes vrij in beeld liggen en druk **K**. Het beeld bevriest, zodat wie door het beeld loopt niet stoort.
-2. Klik op kruisje 1, dan 2, 3 en 4 (de terminal en het venster zeggen telkens welk kruisje en welke x/z). Een **zoomlens** in de hoek helpt om precies op het midden te klikken.
-3. Mis geklikt? **Backspace** of **rechtsklik** wist het vorige punt. Stond er toch iemand in de weg? **SPATIE** neemt een nieuw beeld.
-4. Na het vierde punt wordt de kalibratie opgeslagen en zie je het raster op de vloer.
+Worden de markers niet gevonden (te donker, te ver, een deel buiten beeld)? Druk **K** en klik de vier hoeken van het geprojecteerde beeld aan: linksboven, rechtsboven, rechtsonder, linksonder. Dat rekent op dezelfde manier. **ESC** stopt, de vorige kalibratie blijft dan gelden. Lukt het automatisch kalibreren bij het starten niet, dan probeert de tracker het om de 3 s opnieuw, en blijft intussen de vorige kalibratie gelden.
 
-Klik op het punt waar de kruisjes de **vloer** raken: de YOLO-tracker rekent met voeten, niet met de gsm op borsthoogte. **ESC** stopt de kalibratie, de vorige blijft dan gelden.
+Voorwaarde: het geprojecteerde beeld moet precies de maten hebben uit `room.json` (meet het één keer op na het opstellen van de beamer).
 
-**Toetsen in het voorbeeldvenster**: `C` kalibreren door te staan · `K` kalibreren door te klikken · `SPATIE` meten (C) of nieuw beeld (K) · `Backspace` vorige wissen · `ESC` kalibratie stoppen · `R` koppelingen wissen · `G` raster · `M` kleurmasker · `Q` stoppen.
+De oude kalibratie met kruisjes op de vloer (**C**, op elk kruisje gaan staan) bestaat nog als terugval.
+
+**Toetsen in het voorbeeldvenster**: `S` kalibreren op het scherm · `K` de hoeken van de projectie aanklikken · `C` oude kalibratie met kruisjes · `SPATIE` meten (C) of nieuw beeld (K) · `Backspace` vorige wissen · `ESC` kalibratie stoppen · `R` koppelingen wissen · `G` raster · `M` kleurmasker · `Q` stoppen.
 
 Het venster toont skeletten, track-id's (`T3`), de gekoppelde gsm (`T3 -> p2 (kleur)`), het voetpunt met `x/z` in meter en de bron (`enkels`, `enkel` of `box`), de gevonden kleurvlekken, de zoekstraal rond de polsen, het vloerraster, fps en of de server verbonden is. Een `*` achter een persoon betekent: in dit beeld kleurbewijs gezien.
 
@@ -332,7 +369,7 @@ npm test                                 # server (ook het people-bericht) en st
 
 Noteer telkens camerahoogte en -positie, resolutie, model en of de projector aan staat.
 
-1. **Eén persoon wandelt en richt**: kalibreer (C), loop het raster af en kijk of `x/z` in het venster klopt met de tape (verwacht: < 15 cm). Kalibreer de kaars op de gsm, wandel 2 m opzij en richt opnieuw op het kruis. Ligt de lamp er nog op?
+1. **Eén persoon wandelt en richt**: kalibreer (S), loop het raster af en kijk of `x/z` in het venster klopt met de tape (verwacht: < 15 cm). Kalibreer de kaars op de gsm, wandel 2 m opzij en richt opnieuw op het kruis. Ligt de lamp er nog op?
 2. **Twee mensen kruisen**: elk met een gsm, laat ze langs elkaar lopen (ook vlak achter elkaar, zodat de camera er even maar één ziet). Blijven `T… -> p…` correct? Wisselen de koppelingen, en zo ja: herstellen ze zich na enkele seconden door de kleur? Noteer hoe vaak het fout gaat op 10 keer kruisen. Probeer ook `--switch-frames 4` en `15`.
 3. **Gsm 3 seconden wegsteken** (in de zak of tegen de borst): de persoon moet gekoppeld blijven en zijn lamp blijft op de juiste plek. Haal hem dan weer boven: geen sprong naar een andere persoon?
 4. **Projector aan vs. uit**: zet `M` aan. Hoeveel valse vlekken komen er bij met de projectie aan? Worden de randen nog gevonden? Probeer de belichting en `--v-min/--s-min`. Staat er iemand zonder gsm in beeld: blijft die grijs op de minikaart?
@@ -487,8 +524,8 @@ Noteer per toestel (merk, model, OS, browser) en per netwerk (wifi / 4G):
 4. **Vasthouden**: blijft "houdt vast" in de HUD staan zolang je vinger op de vlam ligt, ook als je de gsm beweegt? (iOS kan bij een lange druk een menu tonen.)
 5. **Drift**: kalibreer, speel 3 minuten, richt terug op het kruis. Hoeveel ligt de lamp ernaast?
 6. **Vertraging**: ping op de gsm en "ms" op de projectie. Voelt trekken aan het touw traag aan?
-7. **Precisie**: lukt het om de grendel en de schakelaar (de kleinste plekken) te raken?
-8. **Trillen**: voel je het zoemen bij de grendel (Android)? Op iOS enkel de animatie.
+7. **Precisie**: lukt het om de kleinste fouten (badgelezer, schoolbel) te raken en vast te houden?
+8. **Trillen**: voel je het zoemen als je vlam dicht bij een fout komt (Android)? Op iOS enkel de koude gloed.
 9. **Meerdere spelers**: hoeveel vlammen tegelijk tot het niet meer donker aanvoelt? (`MAX_PLAYERS`)
 10. **Onderbreking**: vergrendel het scherm, wissel van app, vliegtuigmodus. Komt de vlam terug met dezelfde voortgang?
 11. **Batterij**: hoeveel procent na 10 minuten?

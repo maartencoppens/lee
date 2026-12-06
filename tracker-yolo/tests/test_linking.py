@@ -372,10 +372,145 @@ def test_room_json_klopt_met_lee_math():
     def num(key):
         return float(re.search(rf"\b{key}:\s*(-?[\d.]+)", js).group(1))
 
-    assert room["halfWidth"] == num("halfWidth")
-    assert room["depth"] == num("depth")
+    for key in ("halfWidth", "depth", "wallWidth", "wallHeight", "wallBottom", "wallCenterX"):
+        assert room[key] == num(key), key
     m = re.search(r"floorMarks:\s*(\[\[.*?\]\])", js)
     assert m, "ROOM.floorMarks ontbreekt in lee-math.js"
     assert json.loads(m.group(1)) == room["marks"]
     for x, z in room["marks"]:
         assert -room["halfWidth"] <= x <= room["halfWidth"] and 0 < z <= room["depth"]
+
+
+# ---------------------------------------------------------------- kalibreren op het scherm
+ROOM_T = {"wallWidth": 4.0, "wallHeight": 2.25, "wallBottom": 0.5, "wallCenterX": 0.0}
+FRAME = (1280, 720)
+
+
+def cam(pitch=22, yaw=4, C=(0.4, 2.7, 6.2), f=820):
+    """Echte pinhole-camera hoog achter de bezoekers, iets naar beneden en opzij gedraaid, kijkend naar de muur."""
+    p, y = np.radians(pitch), np.radians(yaw)
+    fwd = np.array([np.sin(y) * np.cos(p), -np.sin(p), -np.cos(y) * np.cos(p)])
+    right = np.cross(fwd, [0, 1, 0]); right /= np.linalg.norm(right)
+    down = np.cross(fwd, right)
+    R = np.array([right, down, fwd])
+    t = -R @ np.asarray(C, float)
+    K = L.camera_matrix(FRAME, f)
+    return K, R, t
+
+
+def project(K, R, t, pts3):
+    P = (K @ (R @ np.asarray(pts3, float).T + t[:, None])).T
+    return P[:, :2] / P[:, 2:3]
+
+
+def screen_marks():
+    """Hoeken van vier markers zoals display.html ze toont (genormaliseerd, linksboven/rechtsboven/rechtsonder/linksonder)."""
+    out = []
+    for i, (cx, cy) in enumerate([(-0.8, 0.7), (0.8, 0.7), (0.8, -0.7), (-0.8, -0.7)]):
+        s = 0.12
+        out.append({"id": i, "c": [[cx - s, cy + s * 16 / 9], [cx + s, cy + s * 16 / 9], [cx + s, cy - s * 16 / 9], [cx - s, cy - s * 16 / 9]]})
+    return out
+
+
+def floor_error(H, K, R, t):
+    pts = [(x, z) for x in np.linspace(-2.5, 2.5, 6) for z in np.linspace(1.0, 4.5, 6)]
+    img = project(K, R, t, [(x, 0, z) for x, z in pts])
+    got = L.apply_h(H, img)
+    return float(np.max(np.hypot(*(np.asarray(got) - np.asarray(pts)).T)))
+
+
+def wall_and_img(K, R, t, noise=0.0, seed=1):
+    rng = np.random.default_rng(seed)
+    wall = [L.screen_to_wall(nx, ny, ROOM_T) for m in screen_marks() for nx, ny in m["c"]]
+    img = project(K, R, t, [(x, y, 0) for x, y in wall]) + rng.normal(0, noise, (len(wall), 2))
+    return wall, img
+
+
+def test_scherm_naar_muur():
+    assert L.screen_to_wall(0, 0, ROOM_T) == (0.0, 1.625)
+    assert L.screen_to_wall(-1, -1, ROOM_T) == (-2.0, 0.5)
+    assert L.screen_to_wall(1, 1, ROOM_T) == (2.0, 2.75)
+
+
+def test_kalibratie_op_scherm_met_kijkhoek_geeft_juiste_vloer():
+    K, R, t = cam()
+    wall, img = wall_and_img(K, R, t)
+    fov = math.degrees(2 * math.atan(math.hypot(*FRAME) / 2 / 820))
+    r = L.calibrate_from_wall(wall, img, FRAME, fov_diag=fov)
+    assert r["err"] < 0.01
+    np.testing.assert_allclose(r["cam"], [0.4, 2.7, 6.2], atol=1e-3)
+    assert floor_error(r["H"], K, R, t) < 1e-3
+
+
+def test_kalibratie_op_scherm_met_camerahoogte_vindt_de_zoom():
+    K, R, t = cam(f=1050)
+    wall, img = wall_and_img(K, R, t, noise=0.3)
+    r = L.calibrate_from_wall(wall, img, FRAME, cam_height=2.7)
+    assert abs(r["f"] - 1050) / 1050 < 0.03
+    assert floor_error(r["H"], K, R, t) < 0.12, "minder dan 12 cm fout op de vloer"
+
+
+def test_kalibratie_op_scherm_met_ruis_blijft_bruikbaar():
+    K, R, t = cam()
+    wall, img = wall_and_img(K, R, t, noise=1.0)
+    fov = math.degrees(2 * math.atan(math.hypot(*FRAME) / 2 / 820))
+    r = L.calibrate_from_wall(wall, img, FRAME, fov_diag=fov)
+    assert floor_error(r["H"], K, R, t) < 0.15
+
+
+@pytest.mark.parametrize("f_true,pitch", [(650, 10), (820, 20), (1200, 15)])
+def test_zonder_hoogte_of_kijkhoek_schat_hij_de_zoom(f_true, pitch):
+    """Zonder --cam-height of --fov schat hij de zoom uit het perspectief van de muur."""
+    K, R, t = cam(f=f_true, pitch=pitch)
+    wall, img = wall_and_img(K, R, t, noise=1.0, seed=pitch)
+    r = L.calibrate_from_wall(wall, img, FRAME)
+    assert r is not None and r["how"] == "geschat uit de punten"
+    assert floor_error(r["H"], K, R, t) < 0.2
+
+
+def test_camera_achter_de_muur_wordt_geweigerd():
+    K, R, t = cam()
+    wall, img = wall_and_img(K, R, t)
+    img = np.asarray(img)[:, ::-1] * [1, 1]  # onzin
+    r = L.calibrate_from_wall(wall, [tuple(p) for p in img], FRAME, fov_diag=80)
+    assert r is None or r["err"] > 5
+
+
+def test_markers_vinden_in_camerabeeld_en_kalibreren():
+    """De projectie toont vier ArUco-markers; de camera ziet ze schuin en donker. Detecteren -> kalibreren -> vloer."""
+    import cv2
+    Wd, Hd = 1600, 900  # projectie in pixels
+    canvas = np.full((Hd, Wd), 20, np.uint8)
+    d = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    marks = screen_marks()
+    for m in marks:
+        (x0, y0), (x1, _), (_, y2), _ = [((nx + 1) / 2 * Wd, (1 - ny) / 2 * Hd) for nx, ny in m["c"]]
+        size = int(round(x1 - x0))
+        q = int(size / 6)
+        canvas[int(y0) - q:int(y0) + size + q, int(x0) - q:int(x0) + size + q] = 255  # witte rand
+        canvas[int(y0):int(y0) + size, int(x0):int(x0) + size] = cv2.aruco.generateImageMarker(d, m["id"], size)
+        m["c"] = [[x0 / Wd * 2 - 1, 1 - y0 / Hd * 2], [(x0 + size) / Wd * 2 - 1, 1 - y0 / Hd * 2],
+                  [(x0 + size) / Wd * 2 - 1, 1 - (y0 + size) / Hd * 2], [x0 / Wd * 2 - 1, 1 - (y0 + size) / Hd * 2]]
+    K, R, t = cam()
+    # projectiepixel -> muur -> camerabeeld
+    src = np.float32([[0, 0], [Wd, 0], [Wd, Hd], [0, Hd]])
+    wall = [L.screen_to_wall(*n, ROOM_T) for n in [(-1, 1), (1, 1), (1, -1), (-1, -1)]]
+    dst = np.float32(project(K, R, t, [(x, y, 0) for x, y in wall]))
+    M = cv2.getPerspectiveTransform(src, dst)
+    frame = cv2.warpPerspective(canvas, M, FRAME, borderValue=5)
+    frame = (frame * 0.6).astype(np.uint8)
+    det = L.detect_markers(frame)
+    assert sorted(det) == [0, 1, 2, 3]
+    w, img, found = L.marker_pairs([det, det, det], marks, ROOM_T)
+    assert found == [0, 1, 2, 3] and len(w) == 16
+    fov = math.degrees(2 * math.atan(math.hypot(*FRAME) / 2 / 820))
+    r = L.calibrate_from_wall(w, img, FRAME, fov_diag=fov)
+    assert r["err"] < 2
+    assert floor_error(r["H"], K, R, t) < 0.05
+
+
+def test_klikken_op_de_hoeken_van_het_scherm_heeft_namen():
+    w = L.WalkCalibration([(-1, 1), (1, 1), (1, -1), (-1, -1)], clicking=True, names=["linksboven", "rechtsboven", "rechtsonder", "linksonder"])
+    assert "linksboven" in w.message
+    w.click((10, 10))
+    assert "rechtsboven" in w.message

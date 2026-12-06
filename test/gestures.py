@@ -33,7 +33,7 @@ def main():
             p = ctx.new_page()
             errors = []
             p.on("pageerror", lambda e: errors.append(str(e)))
-            p.goto(BASE + "/")
+            p.goto(BASE + "/?debug")  # ?debug: het debugpaneel (instellingen) is er enkel dan
             ok(p.is_hidden("#inAppWarn"), "gewone browser: geen melding over app-browser")
             p.click("#btnStart"); p.wait_for_selector("#play.on", timeout=5000)
             pid = p.evaluate("myId")
@@ -123,14 +123,15 @@ def main():
             touch("touchEnd", []); time.sleep(0.4)
             ok(p.evaluate("document.querySelector('#play').scrollTop") > 0, "debugpaneel: het speelscherm scrolt nog (buiten de vlam)")
 
-            # 6. spel werkt nog met echte aanraking: kaars aansteken via een touch-tik
+            # 6. spel werkt nog met echte aanraking: de vinger op de vlam laten liggen herstelt de fout in de gang
             p.evaluate("document.getElementById('dbgBox').open = false; document.querySelector('#play').scrollTop = 0")
-            c = d.evaluate("LeeGame.ROOMS.gang.candles[0]")
+            c = d.evaluate("LeeGame.ROOMS.gang.wrong")
             t = d.evaluate(f"LEE.aim('gang', {c['u']}, {c['v']})")
             p.evaluate(f"pos.x = {t['x']}; pos.y = {t['y']}"); time.sleep(0.6)
             box = p.locator("#flameArea").bounding_box()
-            touch("touchStart", [(1, box["x"] + 50, box["y"] + 50)]); time.sleep(0.1); touch("touchEnd", []); time.sleep(0.5)
-            ok(d.evaluate(f"LEE.game().players.get('{pid}').gang.size") == 1, "een tik met de vinger steekt de kaars aan")
+            hold_s = d.evaluate("LEE.game().cfg.fixS") + 0.5
+            touch("touchStart", [(1, box["x"] + 50, box["y"] + 50)]); time.sleep(hold_s); touch("touchEnd", []); time.sleep(0.5)
+            ok(d.evaluate(f"LEE.game().roomOf(LEE.game().players.get('{pid}'))") == "toren", "vinger op de vlam houden herstelt de fout in de gang")
 
             # 7. app-browser (Google-app op iPhone): melding op het startscherm
             gctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True,

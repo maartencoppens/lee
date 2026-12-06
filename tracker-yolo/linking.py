@@ -28,6 +28,11 @@ DEFAULT_ROOM = {
     "marks": [[-1.0, 1.5], [1.0, 1.5], [1.0, 3.5], [-1.0, 3.5]],
     "halfWidth": 3.0,
     "depth": 5.0,
+    # het geprojecteerde beeld op de muur (meter), gelijk aan ROOM in public/lee-math.js
+    "wallWidth": 4.0,
+    "wallHeight": 2.25,
+    "wallBottom": 0.5,
+    "wallCenterX": 0.0,
 }
 
 
@@ -442,6 +447,7 @@ class WalkCalibration:
     message: str = ""
     order: list = field(default_factory=list)  # volgorde waarin merktekens gezet werden (voor ongedaan maken)
     clicking: bool = False                      # klikmodus: merktekens aanklikken op een stilstaand beeld
+    names: list = field(default_factory=list)   # namen van de punten (bv. de hoeken van het scherm) i.p.v. x/z
 
     def __post_init__(self):
         self.img_pts = [None] * len(self.marks)
@@ -454,6 +460,8 @@ class WalkCalibration:
     def prompt(self) -> str:
         if self.done:
             return "Kalibratie klaar"
+        if self.names:
+            return f"Klik {self.names[self.idx]} aan ({self.idx + 1}/{len(self.marks)})"
         x, z = self.marks[self.idx]
         if self.clicking:
             return f"Klik merkteken {self.idx + 1} aan (x {x:+.1f} m, z {z:.1f} m)"
@@ -509,12 +517,13 @@ class WalkCalibration:
         return homography(self.img_pts, self.marks)
 
 
-def save_calib(path: str | Path, H: np.ndarray, img_pts, marks, frame_size) -> None:
+def save_calib(path: str | Path, H: np.ndarray, img_pts, marks, frame_size, **extra) -> None:
     Path(path).write_text(json.dumps({
         "H": np.asarray(H).tolist(),
         "img_pts": [list(map(float, p)) for p in img_pts],
         "marks": [list(map(float, m)) for m in marks],
         "frame_size": list(frame_size),
+        **extra,
     }, indent=2))
 
 
@@ -535,3 +544,146 @@ def load_calib(path: str | Path, frame_size=None):
         return H, data
     except (ValueError, KeyError, TypeError) as e:
         return None, f"calib.json ongeldig ({e})"
+
+
+# ---------------------------------------------------------------- kalibreren op het scherm
+# Niets op de vloer: de camera ziet de projectie op de muur, en daarvan kennen we de maten (room.json).
+# Uit vier of meer punten op de muur (de hoeken van het beeld, of de markers die de projectie even toont)
+# volgt waar de camera hangt en hoe ze kijkt (solvePnP). Daaruit volgt de vloer (y = 0) als homografie,
+# precies zoals bij de kalibratie met kruisjes: beeldpixel -> (x, z) in meter.
+# Wereld: x langs de muur (rechts +), y omhoog, z de kamer in; de muur ligt op z = 0.
+# Eén onbekende blijft: de brandpuntsafstand (zoom) van de camera. Die komt uit de kijkhoek van de webcam
+# (--fov, diagonaal), of uit de hoogte waarop de camera hangt (--cam-height), of wordt geschat uit de punten.
+
+ARUCO_IDS = (0, 1, 2, 3)  # linksboven, rechtsboven, rechtsonder, linksonder (zie display.html)
+
+
+def screen_to_wall(nx: float, ny: float, room: dict) -> tuple[float, float]:
+    """Genormaliseerde projectiecoördinaten (-1..1, y omhoog) -> punt op de muur (x, y) in meter."""
+    return (room["wallCenterX"] + nx * room["wallWidth"] / 2,
+            room["wallBottom"] + room["wallHeight"] / 2 + ny * room["wallHeight"] / 2)
+
+
+def f_from_fov(frame_size, fov_diag_deg: float) -> float:
+    """Brandpuntsafstand in pixels uit de diagonale kijkhoek (zoals webcams die opgeven)."""
+    return math.hypot(*frame_size) / 2 / math.tan(math.radians(fov_diag_deg) / 2)
+
+
+def camera_matrix(frame_size, f: float) -> np.ndarray:
+    w, h = frame_size
+    return np.array([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1]], float)
+
+
+def pose_from_wall(wall_pts, img_pts, K):
+    """Camerapose uit punten op de muur (x, y) en hun beeldpixels. Geeft (R, t, fout in px) of None."""
+    import cv2
+    obj = np.array([[x, y, 0.0] for x, y in wall_pts], np.float64)
+    img = np.asarray(img_pts, np.float64).reshape(-1, 1, 2)
+    if len(obj) < 4:
+        return None
+    ok, rvec, tvec = cv2.solvePnP(obj, img, K, None, flags=cv2.SOLVEPNP_IPPE)
+    if not ok:
+        return None
+    ok, rvec, tvec = cv2.solvePnP(obj, img, K, None, rvec, tvec, useExtrinsicGuess=True, flags=cv2.SOLVEPNP_ITERATIVE)
+    proj, _ = cv2.projectPoints(obj, rvec, tvec, K, None)
+    err = float(np.sqrt(np.mean(np.sum((proj.reshape(-1, 2) - img.reshape(-1, 2)) ** 2, axis=1))))
+    R, _ = cv2.Rodrigues(rvec)
+    return R, tvec.reshape(3), err
+
+
+def camera_position(R, t) -> np.ndarray:
+    """Waar de camera hangt, in meter (x, y = hoogte, z = afstand tot de muur)."""
+    return -R.T @ np.asarray(t, float)
+
+
+def floor_from_pose(K, R, t) -> np.ndarray:
+    """Homografie beeldpixel -> vloer (x, z) uit de camerapose."""
+    G = K @ np.c_[R[:, 0], R[:, 2], np.asarray(t, float)]
+    H = np.linalg.inv(G)
+    return H / H[2, 2]
+
+
+def _solve(wall_pts, img_pts, frame_size, f):
+    K = camera_matrix(frame_size, f)
+    r = pose_from_wall(wall_pts, img_pts, K)
+    if r is None:
+        return None
+    R, t, err = r
+    return {"K": K, "R": R, "t": t, "err": err, "f": f, "cam": camera_position(R, t)}
+
+
+def calibrate_from_wall(wall_pts, img_pts, frame_size, fov_diag: float | None = None, cam_height: float | None = None):
+    """Kalibreren op punten op de muur. Brandpuntsafstand: uit cam_height (als gegeven), anders uit fov_diag
+    (als gegeven), anders de waarde die de punten het best verklaart (terugval: 78°, een gewone webcam).
+    In simulaties met 0,5–1,5 px ruis ligt de vloer dan op 2–16 cm juist; met --cam-height nog beter.
+    Geeft een dict met H (beeld -> vloer), f, fout (px), camera (x, y, z) en hoe f gekozen werd; of None."""
+    fs = [f_from_fov(frame_size, d) for d in np.linspace(40, 130, 181)]
+    how = ""
+    if cam_height is not None:
+        sols = [s for s in (_solve(wall_pts, img_pts, frame_size, f) for f in fs) if s and s["cam"][2] > 0]
+        if not sols:
+            return None
+        best = min(sols, key=lambda s: abs(s["cam"][1] - cam_height))
+        # verfijnen rond de beste
+        lo, hi = best["f"] * 0.97, best["f"] * 1.03
+        for _ in range(30):
+            m1, m2 = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+            s1, s2 = _solve(wall_pts, img_pts, frame_size, m1), _solve(wall_pts, img_pts, frame_size, m2)
+            if s1 is None or s2 is None:
+                break
+            if abs(s1["cam"][1] - cam_height) < abs(s2["cam"][1] - cam_height):
+                hi = m2
+            else:
+                lo = m1
+        best = _solve(wall_pts, img_pts, frame_size, (lo + hi) / 2) or best
+        how = f"camerahoogte {cam_height:.2f} m"
+    elif fov_diag is not None:
+        best = _solve(wall_pts, img_pts, frame_size, f_from_fov(frame_size, fov_diag))
+        how = f"kijkhoek {fov_diag:.0f}°"
+    else:
+        sols = [s for s in (_solve(wall_pts, img_pts, frame_size, f) for f in fs) if s and s["cam"][2] > 0]
+        default = _solve(wall_pts, img_pts, frame_size, f_from_fov(frame_size, 78))
+        best, how = default, "kijkhoek 78° (standaard)"
+        if sols and default:
+            cand = min(sols, key=lambda s: s["err"])
+            i = [s["f"] for s in sols].index(cand["f"])
+            # de zoom die de punten het best verklaart (de camera kijkt schuin naar de muur, dus het perspectief
+            # verraadt de zoom). Enkel als dat minimum niet op de rand van het zoekbereik ligt.
+            if 0 < i < len(sols) - 1:
+                best, how = cand, "geschat uit de punten"
+    if best is None or best["cam"][2] <= 0 or best["cam"][1] <= 0:
+        return None
+    return {"H": floor_from_pose(best["K"], best["R"], best["t"]), "f": float(best["f"]), "err": float(best["err"]),
+            "cam": [float(v) for v in best["cam"]], "how": how}
+
+
+def detect_markers(gray) -> dict[int, np.ndarray]:
+    """ArUco-markers (DICT_4X4_50) in een grijsbeeld: {id: 4 hoeken (linksboven, rechtsboven, rechtsonder, linksonder)}."""
+    import cv2
+    d = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    det = cv2.aruco.ArucoDetector(d, cv2.aruco.DetectorParameters())
+    corners, ids, _ = det.detectMarkers(gray)
+    out = {}
+    if ids is not None:
+        for c, i in zip(corners, ids.flatten()):
+            if int(i) in ARUCO_IDS:
+                out[int(i)] = np.asarray(c, float).reshape(4, 2)
+    return out
+
+
+def marker_pairs(detections: list[dict], marks: list[dict], room: dict):
+    """Detecties over meerdere beelden (mediaan per hoek) koppelen aan de markers die de projectie toonde.
+    marks = [{id, c: [[nx, ny] x4]}] (genormaliseerd, hoeken in dezelfde volgorde als ArUco).
+    Geeft (muurpunten, beeldpunten, gevonden ids)."""
+    wall, img, found = [], [], []
+    for m in marks:
+        i = int(m["id"])
+        seen = [d[i] for d in detections if i in d]
+        if len(seen) < max(1, len(detections) // 3):
+            continue
+        med = np.median(np.stack(seen), axis=0)
+        for (nx, ny), px in zip(m["c"], med):
+            wall.append(screen_to_wall(nx, ny, room))
+            img.append(tuple(px))
+        found.append(i)
+    return wall, img, found

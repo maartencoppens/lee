@@ -36,8 +36,9 @@
 
   // Kalibratie: de bezoeker richt op het kruis. Het verschil tussen wat de gsm meet en
   // wat het zou moeten zijn vanaf zijn positie, is de offset.
-  function calibrate(pos, yaw, pitch, room) {
-    const c = crossPoint(room);
+  // target = het punt op de muur (meter: {x, y}) waar de bezoeker op dat moment naar richt (standaard het kruis)
+  function calibrate(pos, yaw, pitch, room, target) {
+    const c = target || crossPoint(room);
     const want = anglesTo(pos, c.x, c.y, room);
     return { yawOff: want.yaw - yaw, pitchOff: want.pitch - pitch };
   }
