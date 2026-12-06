@@ -1,4 +1,4 @@
-// fx-brug: zet de fysieke effecten van Lee om in echte acties (tl, bel, wind, scherm, lamp; bij de black-out gaat alles uit).
+// fx-brug: zet de fysieke effecten van Lee om in echte acties (tl, bel, nachtlamp, spot, lamp; bij de black-out gaat alles uit).
 // De projectie stuurt {t:"fx", name, on} naar de server; dit script luistert mee (role "fx")
 // en roept per effect een url op (bv. een Shelly-stekker of een Arduino met wifi) of logt het gewoon.
 //

@@ -4,7 +4,7 @@
 // - de projectie kan berichten terugsturen naar één gsm (veld "to")
 // - een tracker (role "tracker", camera achteraan) stuurt posities {t:"pos", id, x, z} door naar de projectie(s)
 //   en (YOLO-tracker) {t:"people", list:[{tid, x, z, id|null}]} met alle personen in beeld
-// - de projectie stuurt fysieke effecten {t:"fx", name, on} (tl, bel, wind, scherm, lamp) door naar een fx-brug (role "fx"),
+// - de projectie stuurt fysieke effecten {t:"fx", name, on} (tl, bel, nachtlamp, spot, lamp) door naar een fx-brug (role "fx"),
 //   bv. tools/fx-bridge.js die een slimme stekker of Arduino aanstuurt
 // Starten: npm install && npm start   (poort via PORT, max spelers via MAX_PLAYERS)
 

@@ -84,11 +84,11 @@ test("je vlam voelt het koude licht: hoe dichter bij de fout, hoe sterker het si
   assert.strictEqual(S.p("p1").hint, 0, "in een andere scherf voel je niets");
 });
 
-test("elke kamer haalt een ander voorwerp naar de echte zaal: tl, bel, wind, scherm", () => {
+test("elke kamer haalt een ander voorwerp naar de echte zaal: tl, bel, nachtlamp, spot", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
   toPoort(S, "p1");
-  assert.deepStrictEqual(S.kinds("fixed").map((e) => [e.room, e.fx]), [["gang", "tl"], ["toren", "bel"], ["slaapzaal", "wind"], ["kapel", "scherm"]]);
-  for (const n of ["tl", "wind", "scherm"]) assert.ok(S.g.world.fx[n] > S.g.now(), `${n} staat aan`);
+  assert.deepStrictEqual(S.kinds("fixed").map((e) => [e.room, e.fx]), [["gang", "tl"], ["toren", "bel"], ["slaapzaal", "nachtlamp"], ["kapel", "spot"]]);
+  for (const n of ["tl", "nachtlamp", "spot"]) assert.ok(S.g.world.fx[n] > S.g.now(), `${n} staat aan`);
   assert.ok(S.fx("bel").some((e) => e.on), "de schoolbel rinkelt");
   assert.strictEqual(S.g.roomOf(S.p("p1")), "poort");
   assert.strictEqual(S.lastSt("p1").diary, TEXT.lee.poortBadge);
@@ -124,7 +124,7 @@ test("climax: het lokaal eruit → alles aan → overbelasting → zwart (alles 
   fix(S, "p1");
   assert.strictEqual(S.g.world.climax.phase, "vol");
   assert.ok(S.fx("lamp").some((e) => e.on), "de grote lamp gaat aan");
-  for (const n of ["tl", "wind", "scherm", "lamp"]) assert.ok(S.g.world.fx[n] > S.g.now(), `alles van vandaag staat aan: ${n}`);
+  for (const n of ["tl", "nachtlamp", "spot", "lamp"]) assert.ok(S.g.world.fx[n] > S.g.now(), `alles van vandaag staat aan: ${n}`);
   const M = CFG.climaxMs;
   S.step(M.vol / 1000 + 0.05);
   assert.strictEqual(S.g.world.climax.phase, "overbelast");
@@ -132,7 +132,7 @@ test("climax: het lokaal eruit → alles aan → overbelasting → zwart (alles 
   S.step(M.overbelast / 1000 + 0.05);
   assert.strictEqual(S.g.world.climax.phase, "zwart");
   assert.strictEqual(S.kinds("blackout").length, 1);
-  for (const n of ["tl", "wind", "scherm", "lamp"]) { assert.strictEqual(S.g.world.fx[n], 0, `${n} uit`); assert.ok(S.fx(n).some((e) => !e.on), `fx ${n} uit gestuurd`); }
+  for (const n of ["tl", "nachtlamp", "spot", "lamp"]) { assert.strictEqual(S.g.world.fx[n], 0, `${n} uit`); assert.ok(S.fx(n).some((e) => !e.on), `fx ${n} uit gestuurd`); }
   assert.ok(ORDER.every((k) => !S.g.isFixed(k)), "black-out: geen enkele herinnering");
   S.step(M.zwart / 1000 + 0.05);
   assert.strictEqual(S.g.world.climax.phase, "terug");
@@ -284,6 +284,23 @@ test("'Nog eens' begint opnieuw in de gang", () => {
   assert.ok(S.p("p1").done);
   S.g.again("p1"); S.step();
   assert.ok(!S.p("p1").done && S.g.roomOf(S.p("p1")) === "gang" && S.p("p1").pane === -1);
+});
+
+test("ofwel op de muur, ofwel in de zaal: vergeet Lee de kamer, dan gaat het echte voorwerp uit", () => {
+  const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
+  fix(S, "p1"); assert.ok(S.g.world.fx.tl > S.g.now(), "tl aan");
+  S.g.join("p2"); S.g.start("p2"); S.step(CFG.forgetOnEnterMs / 1000 + 0.1);
+  assert.ok(!S.g.isFixed("gang") && !(S.g.world.fx.tl > S.g.now()), "p2 komt binnen: de tl hangt weer op de muur, de echte is uit");
+  fix(S, "p2"); assert.ok(S.g.world.fx.tl > S.g.now(), "p2 haalt hem er zelf uit: de echte tl gaat weer aan");
+  assert.deepStrictEqual(S.fx("tl").map((e) => e.on), [true, false, true]);
+  S.step(CFG.fixedShowMs / 1000 + 0.1);
+  assert.ok(!(S.g.world.fx.tl > S.g.now()), "Lee vergeet na fixedShowMs: tl uit");
+});
+
+test("na de kortsluiting blijft alles van vandaag uit, ook al keren de herinneringen terug", () => {
+  const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
+  playAll(S, "p1");
+  for (const n of ["tl", "nachtlamp", "spot", "lamp"]) assert.ok(!(S.g.world.fx[n] > S.g.now()), n + " blijft uit");
 });
 
 test("vangnet: een echt voorwerp gaat na fxOnMs vanzelf uit", () => {

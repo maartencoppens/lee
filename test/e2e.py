@@ -202,8 +202,8 @@ def run(browser):
     ok(True, "toren: de schoolbel rinkelt in de zaal (fx 'bel')")
     fix(phone, "slaapzaal", R["slaapzaal"]["wrong"])
     wait_for(lambda: room_is(phone, "kapel"), "naar de kapel")
-    wait_for(lambda: fx_on("wind"), "waaier aan")
-    ok(True, "slaapzaal: de echte waaier blaast (fx 'wind')")
+    wait_for(lambda: fx_on("nachtlamp"), "nachtlampje aan")
+    ok(True, "slaapzaal: het echte nachtlampje brandt (fx 'nachtlamp')")
 
     # ---------- tweede gsm: laatkomer, Lee vergeet weer, kaars doven ----------
     phone2 = phone_ctx().new_page(); watch(phone2, "gsm2")
@@ -268,7 +268,7 @@ def run(browser):
     col = phone.evaluate("myColor")
     ok(col in display.evaluate("LEE.game().world.panes"), "kapel: jouw kleur zit in het glasraam")
     ok(phone.evaluate("game.colored") is True, "kapel: je vlam krijgt jouw kleur")
-    wait_for(lambda: fx_on("scherm"), "scherm aan")
+    wait_for(lambda: fx_on("spot"), "spot aan")
     ok(True, "kapel: het scherm gaat aan in de zaal (fx 'scherm')")
     display.wait_for_timeout(900)
     display.screenshot(path=str(SHOTS / "09-muur-kapel-hersteld.png"))
@@ -297,7 +297,7 @@ def run(browser):
     display.screenshot(path=str(SHOTS / "14-muur-black-out.png"))
     phone.screenshot(path=str(SHOTS / "15-gsm-black-out.png"))
     msgs = fxpage.evaluate("window.fx")
-    for n in ["tl", "wind", "scherm", "lamp"]:
+    for n in ["tl", "nachtlamp", "spot", "lamp"]:
         last = [m for m in msgs if m["name"] == n][-1]
         ok(last["on"] is False, f"black-out: '{n}' uit")
     wait_for(lambda: display.evaluate("(LEE.game().world.climax || {}).phase") == "terug", "terug in kaarslicht", timeout=6)

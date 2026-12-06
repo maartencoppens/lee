@@ -5,7 +5,7 @@
 // Verhaal (v2, "foute herinneringen"): Lee, het gebouw, haalt de tijden door elkaar. In haar herinneringen
 // aan het klooster zitten dingen van de school van nu: koud, wit, elektrisch licht. Met je kaars zoek je wat
 // niet klopt en houd je er je vlam op. Lee twijfelt, kiest, en het ding verlaat de herinnering: het gaat aan
-// in de echte zaal (tl, schoolbel, waaier, scherm, lamp). Achter de poort zit een heel klaslokaal van vandaag.
+// in de echte zaal (tl, schoolbel, nachtlampje, spot, lamp). Achter de poort zit een heel klaslokaal van vandaag.
 // Als dat er ook uit is, staat alles van nu aan, en dan valt de stroom uit (de climax). Daarna keren de
 // herinneringen terug in kaarslicht: beter, maar niet heel. Elke bezoeker die het einde haalt, herstelt
 // de muur blijvend een beetje meer.
@@ -20,8 +20,8 @@
   const WALL = ["gang", "toren", "slaapzaal", "kapel", "poort"];
   const NAMES = { gang: "Kloostergang", toren: "Klokkentoren", slaapzaal: "Slaapzaal", kapel: "Kapel", poort: "Poort" };
   // welk echt voorwerp in de zaal aangaat als je de fout uit die kamer haalt
-  const FX_OF = { gang: "tl", toren: "bel", slaapzaal: "wind", kapel: "scherm", poort: "lamp" };
-  const FX_NAMES = ["tl", "bel", "wind", "scherm", "lamp"];
+  const FX_OF = { gang: "tl", toren: "bel", slaapzaal: "nachtlamp", kapel: "spot", poort: "lamp" };
+  const FX_NAMES = ["tl", "bel", "nachtlamp", "spot", "lamp"];
   // de climax, in volgorde (duur in CFG)
   const CLIMAX = ["vol", "overbelast", "zwart", "terug"];
 
@@ -496,6 +496,12 @@
     function stepWorld(dt) {
       // vangnet: echte voorwerpen niet eindeloos laten branden
       for (const n of FX_NAMES) if (world.fx[n] && now >= world.fx[n]) { world.fx[n] = 0; emit({ kind: "fx", name: n, on: false }); }
+      // een ding van vandaag zit ofwel in de herinnering, ofwel in de zaal: vergeet Lee de kamer weer
+      // (de fout staat terug op de muur), dan gaat het echte voorwerp uit. Tijdens de climax beslist de climax.
+      if (!world.climax) for (const k of ORDER) {
+        const n = FX_OF[k];
+        if (n !== "bel" && world.fx[n] > now && !isFixed(k)) fx(n, false);
+      }
       // herinneringen vervagen langzaam: Lee vergeet
       for (const k of ORDER) world.memory[k] = Math.max(isFixed(k) ? 0.35 : 0, world.memory[k] - dt * 0.02);
       stepClimax();

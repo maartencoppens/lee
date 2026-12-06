@@ -47,7 +47,7 @@ if (!window.LeeMath || !window.LeeGame){
 // Toetsen: D = debug  Q = QR-code  R = spel resetten  G = glasraam + herstelde muur leegmaken  F = volledig scherm
 //          +/- = lampgrootte  L = donker aan/uit  M = minikaart  E = rand meeschuiven  O = voorwerpen tonen
 //          A = geluid aan (browsers laten pas geluid toe na een toets of klik)
-//          1-5 = echte voorwerpen testen (tl / bel / wind / scherm / lamp)  B = black-out testen (alles uit)
+//          1-5 = echte voorwerpen testen (tl / bel / nachtlamp / spot / lamp)  B = black-out testen (alles uit)
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 const dark = document.createElement("canvas"), dctx = dark.getContext("2d");
 const scene = document.createElement("canvas"), sctx = scene.getContext("2d");
@@ -67,7 +67,7 @@ const CFG = {
   poortScale: 1.18,   // de poort (finale, helemaal rechts) is iets groter
   // waar staat elk echt voorwerp in de zaal, gezien vanaf de muur? Daarheen vliegt de vonk bij een fix
   // (fractie van de projectie: x 0 = links, 1 = rechts, y 0 = boven, 1 = onder; buiten 0..1 = voorbij de rand)
-  fxSide: { tl:[0.5,-0.08], bel:[0.5,1.1], wind:[-0.08,0.6], scherm:[1.08,0.45], lamp:[1.08,0.7] },
+  fxSide: { tl:[0.5,-0.08], bel:[0.5,1.1], nachtlamp:[-0.08,0.6], spot:[1.08,0.45], lamp:[1.08,0.7] },
   maxDpr: 1,          // een beamer heeft geen Retina nodig: 1 = 4× minder pixels dan op een Mac-scherm (sneller)
 };
 const M = window.LeeMath, LG = window.LeeGame;
@@ -1092,7 +1092,7 @@ addEventListener("keydown", (e) => {
   if (k === "e") CFG.edge = !CFG.edge;
   if (k === "o") CFG.showObjects = !CFG.showObjects;
   // fysieke effecten los testen (zonder te spelen)
-  const testFx = { "1":"tl", "2":"bel", "3":"wind", "4":"scherm", "5":"lamp" }[k];
+  const testFx = { "1":"tl", "2":"bel", "3":"nachtlamp", "4":"spot", "5":"lamp" }[k];
   if (testFx){ const on = testFx === "bel" ? true : !fxState[testFx]; sendFx(testFx, on); if (testFx === "bel") playSound("uit-toren"); }
   if (k === "b"){ for (const n of LG.FX_NAMES) if (n !== "bel") sendFx(n, false); playSound("klik"); log("black-out (test): alles uit"); }
 });

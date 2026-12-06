@@ -116,8 +116,8 @@ function client(url) {
   display.sendJ({ t: "fx", name: "lamp", on: true, extra: "weg" });
   assert.deepStrictEqual(await fxc.next((m) => m.t === "fx"), { t: "fx", name: "lamp", on: true }, "fx naar de brug");
   a.sendJ({ t: "fx", name: "lamp", on: true });
-  display.sendJ({ t: "fx", name: "wind", on: false });
-  assert.strictEqual((await fxc.next((m) => m.t === "fx")).name, "wind", "gsm kan geen fx sturen");
+  display.sendJ({ t: "fx", name: "nachtlamp", on: false });
+  assert.strictEqual((await fxc.next((m) => m.t === "fx")).name, "nachtlamp", "gsm kan geen fx sturen");
 
   // limiet: max 2 spelers
   const b = await client(url);

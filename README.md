@@ -14,8 +14,8 @@ Lee, het gebouw, haalt de tijden door elkaar: in haar herinneringen aan het kloo
 |---|---|---|---|---|
 | 1 | **Kloostergang** | tl-armatuur tegen de balken | de wandkaarsen branden | `tl`: een tl-buis floept aan |
 | 2 | **Klokkentoren** | rode elektrische schoolbel naast de klok | de klok slaat één keer | `bel`: de schoolbel rinkelt |
-| 3 | **Slaapzaal** | het kaarsje bij het bed links is een **led-kaarsje** (koud, beweegt niet) | een echte vlam | `wind` (nog te kiezen: zie open punten) |
-| 4 | **Kapel** | een moderne **spot** onder de balk werpt een koude bundel op het altaar | het raam, met **jouw stukje** in jouw kleur | `scherm`: een scherm gaat aan |
+| 3 | **Slaapzaal** | het kaarsje bij het bed links is een **led-kaarsje** (koud, beweegt niet) | een echte vlam | `nachtlamp` (een nachtlampje naast een bed of stoel) |
+| 4 | **Kapel** | een moderne **spot** onder de balk werpt een koude bundel op het altaar | het raam, met **jouw stukje** in jouw kleur | `spot`: een scherm gaat aan |
 | 5 | **Poort** | door de **kier** tussen de deuren valt koud wit licht in plaats van warm → de poort gaat open: erachter **een klaslokaal van vandaag** | de kloosterbinnenplaats | `lamp`: de grote lamp |
 
 De eerste twee fouten zijn groot en duidelijk (de regel leren), daarna worden ze **steeds kleiner en subtieler**. `ROOMS.<kamer>.wrong.glow` bepaalt hoeveel extra koude gloed de projectie er nog bij tekent.
@@ -91,7 +91,7 @@ Instellingen via omgevingsvariabelen: `PORT=3000` en `MAX_PLAYERS=6`.
 | `public/index.html` | Gsm: opening, automatisch kalibreren op de QR-code (geen richtstap), de vlam (koude gloed, jouw kleur, black-out), vasthouden en tikken, Lee's zinnen, eindscherm, touchpad-fallback, debugpaneel |
 | `public/lee-math.js` | Kamerinstellingen (`ROOM`, in meter) + straalwiskunde, gedeeld door projectie, tracker en tests |
 | `public/tracker.html`, `tracker-yolo/` | Trackers die de positie van elke bezoeker in de kamer bepalen (zie [Tracking](#tracking-waar-staat-iedereen)) |
-| `tools/fx-bridge.js` | Zet de effecten (lamp, wind, bel) om in echte acties via een url per effect |
+| `tools/fx-bridge.js` | Zet de effecten (lamp, nachtlamp, bel) om in echte acties via een url per effect |
 | `render.yaml` | Om de server online te zetten bij Render |
 | `Dockerfile`, `deploy/` | Alternatief: de server op een eigen VPS (Docker Compose + Caddy) |
 | `test/` | Automatische tests (zie [Testen](#testen)) |
@@ -127,7 +127,7 @@ Wat je vlam op de gsm doet, hoort bij het verhaal: ze krijgt een **koude gloed**
 | `+` / `-` | lamp groter / kleiner |
 | `M` | minikaart |
 | `E` | rand meeschuiven (straal-modus) |
-| `1` – `5` | echt voorwerp testen zonder te spelen: tl / bel / wind / scherm / lamp (aan-uit) |
+| `1` – `5` | echt voorwerp testen zonder te spelen: tl / bel / nachtlamp / spot / lamp (aan-uit) |
 | `B` | black-out testen: alle echte voorwerpen uit |
 
 De HUD toont de stand van de echte voorwerpen, het glasraam, hoeveel bezoekers de muur al herstelden en de fase van de climax. Per speler: Hz, vertraging, kamer en stap, of de kaars uit is, hoeveel Lee twijfelt, of hij vasthoudt en zijn lampsnelheid `v` (schermbreedtes per seconde). Daaronder de laatste gebeurtenissen (wie wat uit welke kamer haalde, fx aan/uit, climax).
@@ -172,7 +172,7 @@ Niet meer gebruikt: `slaapzaal-open.jpg`, `poort-licht.jpg` en de oude `shard1-3
 
 De projectie stuurt de echte voorwerpen als `{t:"fx", name, on}` naar de server, die ze doorgeeft aan een **fx-brug**:
 
-- `tl`, `wind`, `scherm`, `lamp`: aan als iemand de fout uit die kamer haalt (gang, slaapzaal, kapel, poort). Ze blijven aan tot de black-out (vangnet: na `CFG.fxOnMs` sowieso uit).
+- `tl`, `nachtlamp`, `spot`, `lamp`: een ding van vandaag zit ofwel in de herinnering, ofwel in de zaal. Het voorwerp gaat aan als iemand de fout uit die kamer haalt (gang, slaapzaal, kapel, poort) en weer uit zodra Lee die kamer vergeet (na `CFG.fixedShowMs`, of na `sharedFixMs`/`forgetOnEnterMs` als er iemand anders in die kamer speelt). Tijdens de climax staat alles aan tot de black-out; daarna blijft alles uit tot iemand een kamer opnieuw herstelt (vangnet: `CFG.fxOnMs`).
 - `bel`: aan (en na 2,5 s uit) als iemand de schoolbel uit de toren haalt, en nog eens tijdens de overbelasting. Het geluid komt ook uit de projectielaptop.
 - **Black-out**: alle voorwerpen krijgen tegelijk `on:false`.
 
@@ -497,7 +497,7 @@ Alternatief: deploy de map naar een host die websockets ondersteunt (bv. Render 
 | projectie → gsm | `say {who, text}` | verteltekst (`verteller`) of Lee (`lee`) |
 | projectie → gsm | `hint {v}` | hoe hard je vlam trilt (0–1), in de slaapzaal |
 | projectie → gsm | `end {color, pane, lines}` | eindscherm |
-| projectie → fx-brug | `fx {name, on}` | lamp / wind / bel |
+| projectie → fx-brug | `fx {name, on}` | lamp / nachtlamp / bel |
 | tracker → projectie | `pos {id, x, z, src}`, `people {list}` | posities in de kamer |
 
 - **Robuust**: automatisch herverbinden, zelfde id en kleur na herladen (localStorage), voortgang bewaard op de projectie, lamp dooft na 2,5 s zonder berichten en dimt na 20 s zonder beweging, server ruimt dode verbindingen op.
