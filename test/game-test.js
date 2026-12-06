@@ -154,7 +154,9 @@ test("climax treft iedereen: tijdens overbelasting en black-out staat het spel v
   assert.strictEqual(S.g.world.climax.phase, "overbelast");
   S.at("p2", "gang", ROOMS.gang.wrong, { hold: true }); S.step(CFG.fixS + 0.5);
   assert.strictEqual(S.g.roomOf(S.p("p2")), "gang", "p2 kan even niets herstellen");
-  assert.strictEqual(S.lastSt("p2").task, TEXT.task.wait);
+  assert.strictEqual(S.lastSt("p2").task, "", "geen wacht-tekst: de kortsluiting hoort bij het verhaal");
+  assert.strictEqual(S.lastSt("p2").diary, TEXT.climax.overbelast, "Lee raakt ook op de gsm van p2 overbelast");
+  assert.strictEqual(S.lastSt("p2").climax, "overbelast");
   S.step((CFG.climaxMs.overbelast + CFG.climaxMs.zwart) / 1000);
   assert.strictEqual(S.g.world.climax.phase, "terug");
   S.at("p2", "gang", ROOMS.gang.wrong, { hold: true }); S.step(CFG.fixS + 0.1);
@@ -163,7 +165,8 @@ test("climax treft iedereen: tijdens overbelasting en black-out staat het spel v
 
 test("twee bezoekers aan de poort: de tweede wacht tot de climax van de eerste voorbij is", () => {
   const S = sim(); for (const id of ["p1", "p2"]) { S.g.join(id); S.g.start(id); } S.step();
-  toPoort(S, "p1"); toPoort(S, "p2"); fix(S, "p1"); fix(S, "p2");
+  toPoort(S, "p1"); toPoort(S, "p2"); fix(S, "p1");
+  assert.ok(S.p("p2").poortOpen, "de poort is ook voor p2 open: p2 slaat de badge over");
   fix(S, "p1"); assert.strictEqual(S.g.world.climax.id, "p1");
   S.at("p2", "poort", ROOMS.poort.klas, { hold: true }); S.step(CFG.fixS + 0.5);
   assert.strictEqual(S.g.world.climax.id, "p1", "geen tweede climax tegelijk");
@@ -180,6 +183,48 @@ test("individueel: wie een kamer binnenkomt die net hersteld is, ziet Lee weer v
   S.step(CFG.forgetOnEnterMs / 1000 + 0.1);
   assert.ok(!S.g.isFixed("gang"), "de fout glipt terug voor p2");
   fix(S, "p2"); assert.strictEqual(S.g.roomOf(S.p("p2")), "toren");
+});
+
+test("samen in één kamer: herstelt de ene, dan ziet de andere de fout snel terugkomen", () => {
+  const S = sim(); for (const id of ["p1", "p2"]) { S.g.join(id); S.g.start(id); } S.step();
+  fix(S, "p1"); assert.ok(S.g.isFixed("gang"), "eerst even juist (p2 ziet wat er gebeurde)");
+  S.step(CFG.sharedFixMs / 1000 + 0.1);
+  assert.ok(!S.g.isFixed("gang"), "daarna is de tl terug voor p2");
+  fix(S, "p2"); assert.strictEqual(S.g.roomOf(S.p("p2")), "toren");
+  assert.ok(S.g.isFixed("gang"), "nu niemand meer in de gang speelt, blijft ze juist");
+  S.step(CFG.sharedFixMs / 1000 + 1);
+  assert.ok(S.g.isFixed("gang"));
+});
+
+test("vier spelers verspreid over de muur spelen elk hun eigen verhaal uit", () => {
+  const S = sim(), ids = ["p1", "p2", "p3", "p4"];
+  for (const id of ids) { S.g.join(id); S.g.start(id); } S.step();
+  // p1 loopt voor, p2 en p3 samen in de gang, p4 komt later
+  fix(S, "p1"); fix(S, "p1");
+  S.step(CFG.sharedFixMs / 1000 + 0.1);
+  for (let r = 0; r < 4; r++) for (const id of ids) if (r < 2 || id !== "p1") fix(S, id);
+  for (const id of ids) assert.strictEqual(S.g.roomOf(S.p(id)), "poort", id + " staat aan de poort");
+  // om de beurt de climax
+  for (const id of ids) {
+    S.step(Object.values(CFG.climaxMs).reduce((a, b) => a + b, 0) / 1000 + 0.5);
+    if (S.p(id).done) continue;
+    if (!S.p(id).poortOpen) fix(S, id);
+    fix(S, id); assert.strictEqual(S.g.world.climax && S.g.world.climax.id, id, id + " krijgt zijn climax");
+  }
+  S.step(Object.values(CFG.climaxMs).reduce((a, b) => a + b, 0) / 1000 + 0.5);
+  for (const id of ids) assert.ok(S.p(id).done, id + " is klaar");
+  assert.strictEqual(S.g.world.restored, 4);
+});
+
+test("na iemands climax ziet wie nog in een kamer speelt de fout weer, en wie aan het lokaal zat de open poort", () => {
+  const S = sim(); for (const id of ["p1", "p2", "p3"]) { S.g.join(id); S.g.start(id); } S.step();
+  toPoort(S, "p1"); toPoort(S, "p3"); fix(S, "p1"); fix(S, "p1"); // p3 staat mee aan de open poort
+  S.step(Object.values(CFG.climaxMs).reduce((a, b) => a + b, 0) / 1000 + 0.1);
+  assert.ok(S.p("p1").done);
+  S.step(CFG.sharedFixMs / 1000 + 0.1);
+  assert.ok(!S.g.isFixed("gang"), "de gang twijfelt weer voor p2");
+  assert.ok(S.g.world.poort.openUntil > S.g.now() && !S.g.world.poort.klasGone, "het lokaal staat er weer voor p3");
+  fix(S, "p3"); assert.strictEqual(S.g.world.climax.id, "p3");
 });
 
 test("Lee vergeet: een herstelde herinnering blijft niet eeuwig juist", () => {

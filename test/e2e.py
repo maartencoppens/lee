@@ -214,7 +214,7 @@ def run(browser):
     ok(pid2 != pid, "tweede gsm krijgt een eigen id")
     ok(phone2.evaluate("myColor") != phone.evaluate("myColor"), "tweede gsm krijgt een andere kleur")
     wait_for(lambda: gp(pid2, "p && p.started"), "gsm2 gestart")
-    ok(room_is(phone2, "kloostergang"), "individueel: gsm2 begint zelf in de gang")
+    ok(wait_for(lambda: room_is(phone2, "kloostergang"), "gsm2 in de gang", timeout=3), "individueel: gsm2 begint zelf in de gang")
     wait_for(lambda: not display.evaluate("LEE.game().isFixed('gang')"), "de fout glipt terug voor gsm2", timeout=4)
     ok(True, "Lee vergeet weer: wie binnenkomt, vindt de fout opnieuw")
     aim(phone2, "gang", 0.5, 0.6)

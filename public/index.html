@@ -98,7 +98,6 @@
   #endLines { font:italic 21px/1.6 Georgia,serif; }
   #endLines span { display:block; opacity:0; animation:in 1.2s forwards; }
   #endLines span:nth-child(2){ animation-delay:1.4s } #endLines span:nth-child(3){ animation-delay:2.8s }
-  #endPane { opacity:0; animation:in 1s 4s forwards; }
   /* lichtrand: de camera achter de bezoeker zoekt deze kleur */
   body.track::after { content:""; position:fixed; inset:0; pointer-events:none; z-index:10;
     border:var(--trackW, 22px) solid hsl(var(--hue, 0) 100% 50%); border-radius:0; }
@@ -171,7 +170,6 @@
 <section class="screen" id="end">
   <canvas id="endCv" width="240" height="320"></canvas>
   <div id="endLines"></div>
-  <p id="endPane">Jouw kleur zit nu in het glasraam van de kapel.</p>
   <button class="ghost" id="btnAgain">Nog eens</button>
 </section>
 
@@ -411,7 +409,6 @@ function showEnd(m){
   endShown = true;
   setBlackout(false);
   const lines = (m && m.lines) || ["Wat van vandaag is, staat nu naast je.", "Wat van toen is, brandt in je hand.", "Neem het mee."];
-  if (m && m.restored) $("endPane").textContent = `Jouw kleur zit nu in het glasraam van de kapel. Lee is al ${m.restored === 1 ? "door één bezoeker" : `door ${m.restored} bezoekers`} een beetje hersteld.`;
   $("endLines").innerHTML = lines.map(l => `<span>${l.replace(/</g, "&lt;")}</span>`).join("");
   show("end"); updateBorder(); buzz([60, 80, 60, 80, 200]);
 }
@@ -499,11 +496,13 @@ function renderFlame(t){
     if (lastAng){ const v = (a.x - lastAng.x) * 60; bendV += (Math.max(-1, Math.min(1, -v * 0.6)) - bendV) * 0.12; }
     lastAng = a;
     const color = game.colored && myColor ? myColor : "#ffb347", black = game.climax === "zwart";
+    // overbelasting (van wie ook in de zaal): je vlam stottert en flitst koud mee
+    const over = game.climax === "overbelast" ? 0.5 + 0.5 * Math.random() : 0;
     drawFlame(fctx, fcv.width, fcv.height, t, {
       lit: game.lit, color,
-      tremble: black ? 0 : game.hint * 0.25 + (game.hintHold ? 0.6 : 0),
+      tremble: black ? 0 : Math.max(over, game.hint * 0.25 + (game.hintHold ? 0.6 : 0)),
       bend: black ? 0 : bendV,
-      cold: black ? 0 : game.hint,
+      cold: black ? 0 : Math.max(over, game.hint),
       voice: black || t - game.leeT < 6000,
       big: black ? 1.35 : 1,
       ring: !black,

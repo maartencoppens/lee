@@ -36,6 +36,7 @@
     fixDecay: 0.7,          // zo snel zakt de twijfel weer als je loslaat (per s)
     fixedShowMs: 30000,     // zo lang blijft een herstelde herinnering juist (daarna vergeet Lee weer)
     forgetOnEnterMs: 1500,  // komt er iemand nieuw in de kamer, dan glipt de fout na zoveel ms terug
+    sharedFixMs: 2500,      // speelt er nog iemand anders in die kamer, dan blijft de herinnering maar zo kort juist
     candleBurnMs: 90000,    // zo lang branden de wandkaarsen (gang) en altaarkaarsen (kapel) na een fix
     fxOnMs: 180000,         // vangnet: een echt voorwerp gaat sowieso uit na zoveel ms
     hintEveryMs: 120,       // "hoe dicht ben je bij de fout" naar de gsm hoogstens zo vaak
@@ -143,7 +144,6 @@
       poortBadge: "Houd je vinger op het scherm en je vlam op de witte kier tussen de deuren.",
       poortKlas: "Houd je vinger op het scherm en je vlam op het lokaal achter de poort.",
       relight: "Je kaars is uit. Richt op een vlam op de muur en tik om ze weer aan te steken.",
-      wait: "De stroom valt uit. Even wachten…",
       end: "",
     },
     say: {
@@ -238,7 +238,10 @@
       const room = roomOf(p), k = keyOf(p);
       let task = "", diary = "";
       if (p.done) task = TEXT.task.end;
-      else if (world.climax && world.climax.id !== p.id && world.climax.phase !== "terug") task = TEXT.task.wait;
+      else if (world.climax && world.climax.id !== p.id && (world.climax.phase === "overbelast" || world.climax.phase === "zwart")) {
+        // iemand anders zijn kortsluiting treft de hele zaal: Lee raakt overbelast, ook op jouw gsm
+        if (world.climax.phase === "overbelast") diary = TEXT.climax.overbelast;
+      }
       else if (!p.lit) task = TEXT.task.relight;
       else if (!p.endAt && !(world.climax && world.climax.id === p.id)) {
         diary = TEXT.lee[k];
@@ -258,17 +261,33 @@
       toPhone(p.id, st);
     }
 
+    // speelt er (behalve except) nog iemand in deze kamer die ze zelf moet herstellen?
+    function playing(q) { return q.active && q.started && !q.done && !q.endAt; }
+    function othersIn(room, except) {
+      for (const q of players.values()) if (q !== except && playing(q) && roomOf(q) === room) return true;
+      return false;
+    }
+    // samen in één kamer: de herstelde herinnering blijft maar even juist, dan twijfelt Lee weer,
+    // zodat wie nog bezig is de fout terug ziet
+    function forgetSoon(room) {
+      const R = rooms[room];
+      if (R.fixedUntil > now) R.fixedUntil = Math.min(R.fixedUntil, now + cfg.sharedFixMs);
+    }
+
     // nieuwe kamer binnen: wie hier al hersteld had, ziet Lee weer vergeten (zo kan iedereen elke kamer zelf doen)
     function enterRoom(p) {
-      const R = rooms[roomOf(p)];
+      const room = roomOf(p), R = rooms[room];
       if (R.fixedUntil > now) R.fixedUntil = Math.min(R.fixedUntil, now + cfg.forgetOnEnterMs);
       p.fix = 0; p.progress = 0; p.roomT = now;
+      // staat de poort al open (iemand anders opende ze), dan sla je de badge over: het lokaal is meteen de fout
+      if (room === "poort" && !p.poortOpen && world.poort.openUntil > now && !world.poort.klasGone) p.poortOpen = true;
     }
 
     // de fout is gevonden: de herinnering klopt, en het voorwerp gaat aan in de echte zaal
     function fixRoom(p) {
       const room = roomOf(p), R = rooms[room];
       R.fixedAt = now; R.fixedUntil = now + cfg.fixedShowMs; R.doubt = 0;
+      if (othersIn(room, p)) forgetSoon(room);
       world.memory[room] = 1;
       p.fix = 0; p.progress = 0;
       emit({ kind: "fixed", id: p.id, room, fx: FX_OF[room] });
@@ -307,6 +326,10 @@
       world.poort.openUntil = now + cfg.fixedShowMs; world.poort.klasGone = false;
       rooms.poort.doubt = 0;
       emit({ kind: "poortOpen", id: p.id });
+      // de poort is open voor iedereen die er staat: wie nog aan de badge zat, ziet nu ook het lokaal
+      for (const q of players.values()) if (q !== p && playing(q) && roomOf(q) === "poort" && !q.poortOpen) {
+        q.poortOpen = true; q.fix = 0; q.progress = 0; sendSt(q);
+      }
       toPhone(p.id, { t: "fixed", room: "poort" });
       sound("badge"); sound("poort");
       lee(p, TEXT.fixed.poortBadge);
@@ -340,6 +363,12 @@
         world.climax = null;
         emit({ kind: "climax", phase: "klaar", id: C.id });
         if (p) finish(p);
+        // wie nog speelt, ziet zijn eigen kamer weer twijfelen (de anderen genoten even mee van het herstel)
+        for (const k of ORDER) if (othersIn(k, p)) forgetSoon(k);
+        // wie al aan het lokaal zat: de poort gaat weer open op het klaslokaal
+        if ([...players.values()].some((q) => q !== p && playing(q) && roomOf(q) === "poort" && q.poortOpen)) {
+          world.poort.klasGone = false; world.poort.openUntil = now + cfg.fixedShowMs;
+        }
         for (const q of players.values()) if (q.active && q.started) sendSt(q, true);
         return;
       }
@@ -470,6 +499,10 @@
       // herinneringen vervagen langzaam: Lee vergeet
       for (const k of ORDER) world.memory[k] = Math.max(isFixed(k) ? 0.35 : 0, world.memory[k] - dt * 0.02);
       stepClimax();
+      // zolang iemand aan het lokaal achter de poort zit, blijft de poort open
+      if (!world.climax && world.poort.openUntil > now
+          && [...players.values()].some((q) => playing(q) && roomOf(q) === "poort" && q.poortOpen))
+        world.poort.openUntil = Math.max(world.poort.openUntil, now + 2000);
       const anyone = [...players.values()].some((p) => p.active && p.started);
       if (anyone) { world.lastActive = now; world.resting = false; }
       else if (!world.resting && now - world.lastActive > cfg.restAfterMs) { world.resting = true; emit({ kind: "rest" }); }
