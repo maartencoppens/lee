@@ -15,28 +15,47 @@ Lee, het gebouw, haalt de tijden door elkaar: in haar herinneringen aan het kloo
 | 1 | **Kloostergang** | tl-armatuur tegen de balken | de wandkaarsen branden | `tl`: een tl-buis floept aan |
 | 2 | **Klokkentoren** | rode elektrische schoolbel naast de klok | de klok slaat één keer | `bel`: de schoolbel rinkelt |
 | 3 | **Slaapzaal** | het kaarsje bij het bed links is een **led-kaarsje** (koud, beweegt niet) | een echte vlam | `nachtlamp` (een nachtlampje naast een bed of stoel) |
-| 4 | **Kapel** | een moderne **spot** onder de balk werpt een koude bundel op het altaar | het raam, met **jouw stukje** in jouw kleur | `spot`: een scherm gaat aan |
-| 5 | **Poort** | door de **kier** tussen de deuren valt koud wit licht in plaats van warm → de poort gaat open: erachter **een klaslokaal van vandaag** | de kloosterbinnenplaats | `lamp`: de grote lamp |
+| 4 | **Kapel** | een moderne **spot** onder de balk werpt een koude bundel op het altaar | het raam, met **jouw stukje** in jouw kleur | `spot`: een koude spot schijnt op de vloer |
+| 5 | **Poort** | de poort is **op slot**. De oude **sleutel** hangt in de **slaapzaal**, aan het bed het dichtst bij het raam: wie hem onderweg niet zag, moet terug. Tik erop (hij gaat naar je gsm), houd hem in het **slot** tot hij omdraait → erachter **een klaslokaal van vandaag** | de kloosterbinnenplaats | `lamp`: de grote lamp |
 
-De eerste twee fouten zijn groot en duidelijk (de regel leren), daarna worden ze **steeds kleiner en subtieler**. `ROOMS.<kamer>.wrong.glow` bepaalt hoeveel extra koude gloed de projectie er nog bij tekent.
+De eerste twee fouten zijn groot en duidelijk (de regel leren), daarna worden ze **steeds kleiner en subtieler**.
 
-Overal is het **dezelfde handeling**: vinger op de vlam houden terwijl je vlam op de fout staat (`CFG.fixS`, 2 s). Het verschil zit in het zoeken.
+**Eén taal voor de kaars:** bewegen = **zoeken** in het donker (je ziet enkel wat in het licht van je kaars valt), vasthouden en stilhouden = Lee iets **laten zien** (`CFG.fixS`, 2 s), tikken = iets **nemen** (de sleutel).
 
 **Climax: kortsluiting.** Haal je het lokaal uit de poort, dan staat alles van vandaag tegelijk aan (`vol`). Daarna hapert alles en springen alle scherven heen en weer (`overbelast`), en dan: **klik, alles uit** (`zwart`): echte voorwerpen, projectie en geluid. Enkel de kaars op je gsm brandt nog, groter. Na een paar seconden keren de herinneringen terug in kaarslicht (`terug`): juist, maar **niet heel**. Lee: _Alles wat niet klopte, was van jullie. Ik wilde jullie niet vergeten. … Het is beter. Nog niet juist. Maar beter._ Eindscherm: _Wat van vandaag is, staat nu naast je. Wat van toen is, brandt in je hand. Neem het mee._
+
+**Stem van Lee.** Ingesproken fragmenten zet je in `public/audio/` als `<naam>.mp3` (of `.m4a`, `.wav`, `.ogg`). De server maakt zelf de lijst (`/voices.json`) en stuurt audio met Range-ondersteuning (nodig voor iPhone). Wat ontbreekt, wordt overgeslagen; de tekst staat altijd ook op de gsm. `intro` en `einde` spelen op de **projectie** (boxen in de zaal); de intro begint niet opnieuw als ze al speelt, en het gezoem gaat zachter zolang Lee spreekt. `op-slot` speelt op de **gsm** van wie aan de poort staat (persoonlijk, ook met meerdere spelers).
+
+Drie fragmenten:
+
+| Bestand | Waar | Wanneer |
+|---|---|---|
+| `intro` | projectie | iemand steekt zijn kaars aan |
+| `op-slot` | gsm van die bezoeker | de eerste keer aan het slot zonder sleutel |
+| `einde` | projectie | na de black-out, als de herinneringen terugkeren (de terugkeer in kaarslicht duurt automatisch minstens zo lang als het fragment + 1,2 s; nu ±13,7 s) |
+
+Meer kan altijd: de gsm speelt ook `fixed-<kamer>`, `mis-1..3`, `hint-<stap>`, `lee-<stap>` en `sleutel-gevonden` als die bestanden er zijn.
+
+**Aan de poort met de sleutel** wordt je gsm de sleutel: in plaats van de kaars staat er een grote oude sleutel (_Houd je duim op de sleutel_), die omdraait terwijl je vasthoudt, net als de sleutel in het slot op de muur. Op de muur wordt je vlam dan een sleutel. Zolang iemand aan de dichte poort staat, glimt het slot zwak en hangt onder de poort een teken (sleutelgat + sleutel): grijs zonder sleutel, warm goud als iemand hem bij zich heeft.
 
 **Spelregels die doorheen het hele verhaal gelden**
 
 - **Individueel spelen, gedeelde ruimte.** Elke bezoeker doet elke kamer zelf. Komt er iemand een kamer binnen die net hersteld is, dan glipt de fout na 1,5 s terug (`forgetOnEnterMs`): Lee vergeet weer.
 - **Samen herstellen.** Elke bezoeker die het einde haalt, herstelt de muur blijvend een beetje (`world.restored`): er zijn minder gaten in de scherven. Na `CFG.restoreFull` (30) bezoekers is er nog maar één gat per scherf, nooit nul. Het glasraam loopt vol met de kleuren van alle bezoekers.
-- **De black-out treft iedereen.** Tijdens de overbelasting en de black-out staat het spel van de anderen even stil (op hun gsm: _De stroom valt uit. Even wachten…_). Er loopt nooit meer dan één climax tegelijk: wie ondertussen aan de poort staat, wacht even.
+- **De black-out treft iedereen.** Tijdens de overbelasting en de black-out staat het spel van de anderen even stil: hun vlam stottert koud mee en Lee zegt ook bij hen _Te veel… alles tegelijk…_, daarna gaat hun gsm mee op zwart. Er loopt nooit meer dan één climax tegelijk: wie ondertussen aan de poort staat, wacht even.
+- **De sleutel.** Hangt in de slaapzaal (`ROOMS.slaapzaal.sleutel`) en kan altijd genomen worden met een tik, ook als je die kamer nog niet of niet meer speelt. Wie zonder sleutel aan de poort vasthoudt op het slot, hoort het rammelen en Lee zegt _Op slot. De sleutel… die hing ergens anders._ De tweede keer weet ze meer (_…sliep vlak bij het raam. Haar sleutel hing aan haar bed._). Een rammelend slot is geen foute gok.
+- **Samen in één kamer.** Herstelt iemand een kamer terwijl een ander er nog speelt, dan blijft ze maar `sharedFixMs` (2,5 s) juist. Staat de poort open, dan slaat iedereen aan de poort sleutel en slot over. Wie de sleutel neemt, laat de spijker even leeg; wie nog zoekt, ziet hem snel terug.
 - **Te snel bewegen dooft je kaars.** Opnieuw aansteken door te tikken op de **godslamp** (het rode lampje in de gang), een brandende kaars (gang of kapel) of de vlam van een andere speler.
-- **Zoeken met je vlam en je oren.** Hoe dichter je vlam bij de fout, hoe meer ze het koude licht voelt: op de gsm krijgt ze een koude gloed (en zoemt de gsm op Android), en op de projectie zoemt het elektrische licht luider.
+- **Zoeken in het donker.** De herinneringen zijn donker: je ziet enkel wat in de lichtcirkel van je kaars valt (`CFG.lightR` per kamer, in scherfbreedte). De fouten geven zelf geen licht. Met meerdere spelers lichten er meerdere cirkels op.
+- **Zoeken met je oren.** Hoe dichter je kaars bij de fout, hoe luider het elektrische gezoem op de projectie (`hintRange`). De gsm speelt geen warm/koud: pas als je licht **precies** op de fout valt, sputtert je vlam koud en trilt je gsm één keer.
+- **Stilhouden.** Lee kijkt enkel mee als je je licht stilhoudt (`stillSpeed`): al vegend met je vinger op het scherm herstel je niets.
+- **Gokken kost iets.** Houd je je licht stil op iets dat er altijd was (`missS`, 1 s), dan zegt Lee _Nee… dat was er altijd._ en flakkert je vlam. Na drie foute gokken in één kamer (`missMax`) dooft je kaars. Eén gok telt pas opnieuw als je eerst loslaat.
 - **Enkel Lee spreekt.** Onder je vlam staat Lee's twijfel (`TEXT.lee`). Die zegt wat ze zich herinnert en wat niet klopt, niet wat je moet doen.
-- **Vastlopen = de fout wordt duidelijker.** Zonder vooruitgang (`CFG.helpMs`, in de gang sneller): na ±6 s en ±12 s flikkert en zoemt de fout harder, en pas na ±20 s staat er een letterlijke uitleg op de gsm (`TEXT.task`).
+- **Vastlopen = Lee helpt, laat.** Zonder vooruitgang (`CFG.helpMs`, in de gang sneller): na ±30 s herinnert Lee zich iets preciezer (`TEXT.near`, bv. _Het zoemt… ergens boven mijn hoofd_), na ±60 s licht de fout één keer kort op, en pas na ±90 s staat er een letterlijke uitleg op de gsm (`TEXT.task`).
 - **Lee vergeet.** Een herstelde herinnering blijft 30 s juist (`fixedShowMs`), daarna komt de fout terug voor wie erna komt.
 - **Lee slaapt** als er 20 s niemand meer speelt.
 - **Wegwijzer.** De scherf van de kamer waar je naartoe moet, heeft een zacht pulserende rand.
-- Een volledige run duurt **±2 minuten**.
+- Een volledige run duurt **±3–4 minuten** (doel: gang ±20 s, de andere kamers 30–45 s). Te moeilijk? Maak `lightR` groter en `helpMs` korter.
 
 ## Opstarten met één handeling (expo en testdag)
 
@@ -110,7 +129,7 @@ Instellingen via omgevingsvariabelen: `PORT=3000` en `MAX_PLAYERS=6`.
 
 **Gebaren van de browser staan uit tijdens het spelen**: knijpen om te zoomen (ook op iOS, dat `user-scalable=no` negeert), dubbeltikken, het vergrootglas en menu bij lang drukken, tekstselectie, scrollen en naar beneden trekken om te herladen. De pagina staat vast; enkel het debugpaneel scrollt nog (buiten de vlam). Je mag met meerdere vingers op de vlam drukken: je houdt vast zolang er minstens één vinger op ligt. Op Android gaat de pagina bij de start volledig scherm. Opent iemand de link in de browser van een app (Google-app, Instagram, …), dan vraagt het startscherm om Safari of Chrome te gebruiken: die app-browsers hebben vaak eigen gebaren op lang drukken.
 
-Wat je vlam op de gsm doet, hoort bij het verhaal: ze krijgt een **koude gloed** (en de gsm zoemt, op Android) als je dicht bij een fout komt, **beeft** als je vasthoudt en Lee twijfelt, **buigt** tegen je beweging in, krijgt **jouw kleur** na de kapel, en gloeit op als Lee spreekt. Bij de **black-out** wordt het scherm zwart en blijft enkel je kaars over, groter. Gedoofd zie je een rookpluimpje.
+Wat je vlam op de gsm doet, hoort bij het verhaal: ze krijgt een **koude gloed** (en de gsm trilt één keer) als je licht precies op een fout valt, **krimpt en flakkert** bij een foute gok, toont de **sleutel** zolang je hem hebt, **beeft** als je vasthoudt en Lee twijfelt, **buigt** tegen je beweging in, krijgt **jouw kleur** na de kapel, en gloeit op als Lee spreekt. Bij de **black-out** wordt het scherm zwart en blijft enkel je kaars over, groter. Gedoofd zie je een rookpluimpje.
 
 ### Projectie (toetsen)
 
@@ -156,13 +175,13 @@ Alle beelden staan in `public/shards/`, staand, 1440 × 2000 px. Een beeld dat o
 |---|---|
 | `<kamer>.jpg` | de **juiste** herinnering (toen, warm kaarslicht). Voor `gang`, `toren`, `slaapzaal`, `kapel`. |
 | `<kamer>-fout.jpg` | **dezelfde** kamer, pixel voor pixel, met het voorwerp van nu erin en zijn koude licht. Zolang het ontbreekt, tekent de projectie een placeholder (tl, schoolbel, ventilator, digibord, badgelezer) met een koude gloed. |
-| `poort.jpg` | de poort, dicht. `poort-fout.jpg` mag (badgelezer), anders tekent de projectie die. |
+| `poort.jpg` | de poort, dicht. Het slot in de deur (`ROOMS.poort.slot`) en de sleutel aan het bed in de slaapzaal (`ROOMS.slaapzaal.sleutel`) tekent de projectie zelf. `poort-fout.jpg` wordt niet meer gebruikt. |
 | `poort-open.jpg` | open poort, erachter het klaslokaal van vandaag (heb je al). |
 | `poort-toen.jpg` | open poort, erachter de kloosterbinnenplaats bij lantaarnlicht (zonder dit beeld: warm donker met twee vlammetjes). |
 
 **Werkwijze:** maak eerst de juiste versie warm (het blauwe maanlicht in gang, toren en slaapzaal botst met "koud = fout"), en maak de foute versie door **enkel de plek van het voorwerp** te bewerken (inpainting). Zo liggen ze vanzelf op elkaar. Controleer met twee lagen op _Difference_: enkel het voorwerp en zijn gloed mogen oplichten. Zet daarna `ROOMS.<kamer>.wrong` op het geschilderde voorwerp (`L` + `O` op de projectie).
 
-**Wat de projectie erbovenop tekent:** de koude gloed en het flikkeren van de fout (luider bij vastlopen), het twijfelen (het beeld springt heen en weer tussen `-fout` en juist zolang iemand vasthoudt), de vonk naar het echte voorwerp, de vlammen op de geschilderde lonten (gang en kapel, als de kamer hersteld is), het slaan van de klok (toren), de kleuren in het glasraam (kapel), de gaten in de scherven (nog niet heel) en de climax.
+**Wat de projectie erbovenop tekent:** de duisternis met een lichtcirkel per kaars, de korte hulpflits bij lang vastzitten, de sleutel en het slot van de poort, het twijfelen (het beeld springt heen en weer tussen `-fout` en juist zolang iemand vasthoudt), de vonk naar het echte voorwerp, de vlammen op de geschilderde lonten (gang en kapel, als de kamer hersteld is), het slaan van de klok (toren), de kleuren in het glasraam (kapel), de gaten in de scherven (nog niet heel) en de climax.
 
 **Kapel:** het raam heeft 21 stukjes glas. Hun hoekpunten staan in `ROOMS.kapel.panes`, en het aantal bezoekers dat het raam vult (`CFG.panes`) volgt daaruit. Wie de kapel herstelt, kleurt één stukje (van onder naar boven). De kleur ligt als tint over het geschilderde glas. Een nieuw kapelbeeld met een ander raam? Dan moet je `ROOMS.kapel.panes` opnieuw opmeten.
 
@@ -212,7 +231,7 @@ Laat testers spelen zonder uitleg. Noteer per tester: toestel, tijd per kamer (H
 2. **De regel**: zien ze in de gang meteen dat het koude, witte ding niet klopt? Hoe lang duurt het tot ze vasthouden?
 3. **Vasthouden**: snappen ze dat ze hun vinger moeten laten liggen? Zien ze dat Lee twijfelt (het beeld flikkert)?
 4. **De vonk**: kijken ze om naar het echte voorwerp dat aangaat? Leggen ze het verband met wat ze op de muur deden?
-5. **Zoeken**: worden de fouten verderop te moeilijk of te makkelijk? Gebruiken ze de koude gloed op hun gsm of het gezoem?
+5. **Zoeken**: hoe lang zoeken ze per kamer (doel: gang ±20 s, de rest 30–45 s)? Gebruiken ze het gezoem? Is de lichtcirkel te groot of te klein? Hoeveel foute gokken doen ze, en snappen ze waarom hun kaars dan dooft? Vinden ze de sleutel, en snappen ze dat die op hun gsm zit?
 6. **Kaars doven**: doven ze per ongeluk? Vinden ze de godslamp om opnieuw aan te steken?
 7. **Poort**: verrast het lokaal achter de poort? Snappen ze dat dat ook "fout" is?
 8. **Climax**: wat zeggen ze bij de black-out? Kijken ze naar hun gsm als enige licht? Begrijpen ze "beter, nog niet juist"?
@@ -524,8 +543,8 @@ Noteer per toestel (merk, model, OS, browser) en per netwerk (wifi / 4G):
 4. **Vasthouden**: blijft "houdt vast" in de HUD staan zolang je vinger op de vlam ligt, ook als je de gsm beweegt? (iOS kan bij een lange druk een menu tonen.)
 5. **Drift**: kalibreer, speel 3 minuten, richt terug op het kruis. Hoeveel ligt de lamp ernaast?
 6. **Vertraging**: ping op de gsm en "ms" op de projectie. Voelt trekken aan het touw traag aan?
-7. **Precisie**: lukt het om de kleinste fouten (badgelezer, schoolbel) te raken en vast te houden?
-8. **Trillen**: voel je het zoemen als je vlam dicht bij een fout komt (Android)? Op iOS enkel de koude gloed.
+7. **Precisie**: lukt het om de kleinste dingen (sleutel, slot, schoolbel) te raken en stil te houden?
+8. **Trillen**: voel je de korte tik als je licht precies op een fout valt (Android)? Op iOS enkel de koude gloed.
 9. **Meerdere spelers**: hoeveel vlammen tegelijk tot het niet meer donker aanvoelt? (`MAX_PLAYERS`)
 10. **Onderbreking**: vergrendel het scherm, wissel van app, vliegtuigmodus. Komt de vlam terug met dezelfde voortgang?
 11. **Batterij**: hoeveel procent na 10 minuten?

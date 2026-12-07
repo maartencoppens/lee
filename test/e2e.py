@@ -47,7 +47,21 @@ def wait_for(fn, what, timeout=8.0, step=0.1):
     raise AssertionError(f"timeout: {what}")
 
 
+def _test_intro():
+    """Zonder ingesproken intro maakt de test een stille intro.wav (en ruimt ze achteraf op)."""
+    import wave
+    d = ROOT / "public" / "audio"
+    d.mkdir(exist_ok=True)
+    if any(f.stem == "intro" for f in d.iterdir()):
+        return None
+    f = d / "intro.wav"
+    with wave.open(str(f), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\0\0" * 4000)
+    return f
+
+
 def main():
+    made = _test_intro()
     server = None if EXTERNAL else subprocess.Popen(["node", "server.js"], cwd=ROOT, env={**os.environ, "PORT": str(PORT), "MAX_PLAYERS": "3"},
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
@@ -58,6 +72,8 @@ def main():
             run(browser)
             browser.close()
     finally:
+        if made:
+            made.unlink()
         if server:
             server.terminate()
             out = server.communicate(timeout=5)[0]
@@ -119,6 +135,16 @@ def run(browser):
     ok(phone.inner_text("#roomName").strip().lower() == "kloostergang", "gsm toont de kamer: Kloostergang")
     ok("Help me" in phone.inner_text("#say"), "Lee vraagt om hulp")
     ok(display.evaluate("LEE.game().world.resting") is False, "Lee wordt wakker")
+    import urllib.request
+    voices = json.loads(urllib.request.urlopen(BASE + "/voices.json", timeout=3).read())
+    ok("intro" in voices, "server kent de ingesproken intro (/voices.json)")
+    rq = urllib.request.Request(BASE + voices["intro"], headers={"Range": "bytes=0-99"})
+    with urllib.request.urlopen(rq, timeout=3) as r:
+        ok(r.status == 206 and len(r.read()) == 100, "audio met Range-ondersteuning (iPhone)")
+    wait_for(lambda: display.evaluate("!!lastSound['stem:intro']"), "intro speelt")
+    ok(True, "de projectie speelt de intro als iemand zijn kaars aansteekt")
+    wait_for(lambda: display.evaluate("roomVo.currentTime > 0.2 && !roomVo.paused"), "intro loopt echt", timeout=4)
+    ok(True, "de intro loopt echt af (audio-element speelt)")
     phone.screenshot(path=str(SHOTS / "03-gsm-gang.png"))
 
     R = display.evaluate("LeeGame.ROOMS")
@@ -269,15 +295,43 @@ def run(browser):
     ok(col in display.evaluate("LEE.game().world.panes"), "kapel: jouw kleur zit in het glasraam")
     ok(phone.evaluate("game.colored") is True, "kapel: je vlam krijgt jouw kleur")
     wait_for(lambda: fx_on("spot"), "spot aan")
-    ok(True, "kapel: het scherm gaat aan in de zaal (fx 'scherm')")
+    ok(True, "kapel: de spot gaat aan in de zaal (fx 'spot')")
     display.wait_for_timeout(900)
     display.screenshot(path=str(SHOTS / "09-muur-kapel-hersteld.png"))
     phone.screenshot(path=str(SHOTS / "10-gsm-poort.png"))
 
     # ---------- 5. poort + climax ----------
-    fix(phone, "poort", R["poort"]["wrong"])
+    ok("op slot" in phone.evaluate("document.getElementById('diary').textContent"), "poort: Lee zoekt de sleutel")
+    at(phone, "poort", R["poort"]["slot"])
+    hold(phone, True); phone.wait_for_timeout(600); hold(phone, False)
+    wait_for(lambda: "hing hier niet" in phone.inner_text("#say"), "slot rammelt")
+    ok(gp(pid, "p.poortOpen") is False, "poort: zonder sleutel rammelt het slot, Lee: de sleutel hing hier niet")
+    if phone.evaluate("!!voices['op-slot']"):
+        wait_for(lambda: phone.evaluate("vo.src.includes('op-slot') && vo.currentTime > 0.1"), "op-slot speelt", timeout=4)
+        ok(True, "gsm speelt het ingesproken 'op slot'")
+    at(phone, "slaapzaal", R["slaapzaal"]["sleutel"])
+    display.screenshot(path=str(SHOTS / "10b-muur-sleutel-in-de-slaapzaal.png"))
+    tap(phone)
+    wait_for(lambda: phone.evaluate("document.getElementById('keyIcon').classList.contains('on')"), "sleutel op de gsm")
+    ok(gp(pid, "p.hasKey") is True, "terug naar de slaapzaal: tikken op de sleutel neemt hem van het bed, hij zit nu op je gsm")
+    phone.wait_for_timeout(900)
+    phone.screenshot(path=str(SHOTS / "10c-gsm-sleutel.png"))
+    wait_for(lambda: phone.evaluate("document.body.classList.contains('keymode')"), "gsm wordt de sleutel")
+    ok("sleutel" in phone.inner_text("#thumb"), "aan de poort met de sleutel: je gsm wordt de sleutel (houd je duim op de sleutel)")
+    ok(display.evaluate("anim.keySignA") > 0.3, "naast de poort: een teken dat je hier een sleutel gebruikt")
+    phone.screenshot(path=str(SHOTS / "10e-gsm-sleutel-gebruiken.png"))
+    at(phone, "poort", R["poort"]["slot"])
+    hold(phone, True)
+    phone.wait_for_timeout(FIX_MS // 2)
+    ok(display.evaluate("LEE.game().world.poort.turn") > 0.2, "poort: de sleutel draait om in het slot terwijl je vasthoudt")
+    display.screenshot(path=str(SHOTS / "10d-muur-poort-sleutel-draait.png"))
+    phone.wait_for_timeout(FIX_MS - FIX_MS // 2)
+    hold(phone, False)
     wait_for(lambda: "is van nu" in phone.evaluate("document.getElementById(\'diary\').textContent"), "poort open")
-    ok(True, "poort: de badgelezer opent de poort, daarachter een lokaal van vandaag")
+    ok(not phone.evaluate("document.getElementById('keyIcon').classList.contains('on')"), "de sleutel zit in het slot (weg van de gsm)")
+    wait_for(lambda: not phone.evaluate("document.body.classList.contains('keymode')"), "gsm weer kaars")
+    ok(True, "na het openen is je gsm weer een kaars")
+    ok(True, "poort: de sleutel opent de poort, daarachter een lokaal van vandaag")
     display.wait_for_timeout(1500)
     display.screenshot(path=str(SHOTS / "11-muur-poort-klas.png"))
     fix(phone, "poort", R["poort"]["klas"])
@@ -302,11 +356,14 @@ def run(browser):
         ok(last["on"] is False, f"black-out: '{n}' uit")
     wait_for(lambda: display.evaluate("(LEE.game().world.climax || {}).phase") == "terug", "terug in kaarslicht", timeout=6)
     ok(display.evaluate("LEE.game().world.restored") == 1, "de muur is blijvend een beetje meer hersteld")
+    if display.evaluate("!!roomVoices.einde"):
+        wait_for(lambda: display.evaluate("roomVo.src.includes('einde') && roomVo.currentTime > 0.1 && !roomVo.paused"), "einde speelt", timeout=4)
+        ok(display.evaluate("LEE.game().cfg.climaxMs.terug >= roomVo.duration * 1000"), "het ingesproken einde speelt in de zaal, en de terugkeer duurt minstens zo lang")
     display.wait_for_timeout(4500)
     display.screenshot(path=str(SHOTS / "16-muur-terug-in-kaarslicht.png"))
-    wait_for(lambda: "Maar beter" in phone.inner_text("#say"), "Lee: beter, nog niet juist", timeout=6)
+    wait_for(lambda: "Maar beter" in phone.inner_text("#say"), "Lee: beter, nog niet juist", timeout=12)
     ok(True, "Lee: 'Het is beter. Nog niet juist. Maar beter.'")
-    phone.wait_for_selector("#end.on", timeout=9000)
+    phone.wait_for_selector("#end.on", timeout=16000)
     phone.wait_for_timeout(4500)
     phone.screenshot(path=str(SHOTS / "17-gsm-einde.png"))
     ok("Neem het mee." in phone.inner_text("#end"), "eindscherm met de slottekst")

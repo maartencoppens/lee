@@ -40,15 +40,22 @@
     candleBurnMs: 90000,    // zo lang branden de wandkaarsen (gang) en altaarkaarsen (kapel) na een fix
     fxOnMs: 180000,         // vangnet: een echt voorwerp gaat sowieso uit na zoveel ms
     hintEveryMs: 120,       // "hoe dicht ben je bij de fout" naar de gsm hoogstens zo vaak
-    hintRange: 0.55,        // vanaf deze afstand (scherfbreedte) begint je vlam het koude licht te voelen
+    hintRange: 0.55,        // vanaf deze afstand (scherfbreedte) begint de zoem van de fout (enkel geluid: zien moet je zelf)
+    stillSpeed: 0.5,        // Lee kijkt enkel mee als je je licht stilhoudt (lampsnelheid in schermbreedtes per s)
+    missS: 1.0,             // zo lang stil vasthouden op iets dat klopt = een foute gok
+    missMargin: 0.05,       // vlak naast de fout telt nog niet als gok (scherfbreedte)
+    missMax: 3,             // zoveel foute gokken in één kamer en je kaars dooft
+    // hoe groot is het licht van je kaars op de muur (straal, in scherfbreedte): je ziet enkel wat erin valt
+    lightR: { gang: 0.34, toren: 0.27, slaapzaal: 0.23, kapel: 0.23, poort: 0.24 },
     // climax (ms per fase): alles aan → overbelasting → zwart → terug in kaarslicht → eindscherm
-    climaxMs: { vol: 2500, overbelast: 3000, zwart: 3500, terug: 7000 },
+    climaxMs: { vol: 2500, overbelast: 3000, zwart: 3500, terug: 10000 }, // terug = lang genoeg voor public/audio/einde (±10 s)
     restoreFull: 30,        // na zoveel bezoekers is de muur zo goed als heel (er blijft altijd een zweem)
     restAfterMs: 20000,     // geen spelers meer: na zoveel tijd valt Lee in slaap
     // hulp als je vastzit (ms zonder vooruitgang tot niveau 1 / 2 / 3): de fout flikkert en zoemt harder,
     // en pas op niveau 3 staat er een letterlijke uitleg op de gsm
-    helpMs: [6000, 12000, 20000],
-    helpGangMs: [4000, 8000, 13000], // de gang leert de regel: daar sneller
+    // 1 = Lee herinnert zich iets preciezer, 2 = de fout licht even op, 3 = letterlijke uitleg op de gsm
+    helpMs: [30000, 60000, 90000],
+    helpGangMs: [15000, 30000, 45000], // de gang leert de regel: daar sneller
     helpRepeatMs: 14000,
     panes: 21,              // aantal stukjes in het glasraam (= ROOMS.kapel.panes.length, wordt onderaan gezet)
   };
@@ -78,6 +85,9 @@
     slaapzaal: {
       wrong: { u: 0.154, v: 0.56, r: 0.06, kind: "ledkaars", glow: 0.6 }, // het kaarsje bij het bed links is een led-kaarsje, met koud licht op muur en kussen (slaapzaal-fout.jpg)
       window: { u: 0.68, v: 0.36, r: 0.18 },
+      // de sleutel van de poort hangt aan het bed van de zuster die de poort bewaakte (links, het bed het dichtst bij het raam).
+      // Je kan hem altijd nemen (tikken), ook als je hier nog niet bent of al voorbij; aan de poort heb je hem nodig.
+      sleutel: { u: 0.463, v: 0.6, r: 0.05, kind: "sleutel" },
     },
     // public/shards/kapel.jpg (versie 6/12): raam met drie spitse lancetten boven een altaar met drie kaarsen
     kapel: {
@@ -109,10 +119,12 @@
         [[0.476, 0.278], [0.477, 0.252], [0.487, 0.235], [0.503, 0.224], [0.52, 0.235], [0.529, 0.252], [0.53, 0.278]],
       ],
     },
-    // public/shards/poort.jpg (dicht, met badgelezer), poort-open.jpg (klas van vandaag), poort-toen.jpg (kloosterbinnenplaats)
+    // public/shards/poort.jpg (dicht), poort-open.jpg (klas van vandaag), poort-toen.jpg (kloosterbinnenplaats)
+    // De poort is op slot. De sleutel hangt in de slaapzaal (ROOMS.slaapzaal.sleutel): wie hem onderweg niet
+    // zag, moet terug. Met de sleutel houd je vast op het slot tot hij omdraait; dan is het klaslokaal de laatste fout.
     poort: {
-      wrong: { u: 0.497, v: 0.53, r: 0.08, kind: "kier", glow: 0.5 }, // door de kier tussen de deuren valt koud tl-licht (poort-fout.jpg)
-      klas: { u: 0.5, v: 0.53, r: 0.27, kind: "klas" },          // het klaslokaal achter de open poort (stap 2)
+      slot: { u: 0.535, v: 0.56, r: 0.05, kind: "slot" },       // het slot in de rechterdeur, naast de naad
+      klas: { u: 0.5, v: 0.53, r: 0.27, kind: "klas" },          // het klaslokaal achter de open poort (stap 3)
     },
   };
 
@@ -124,7 +136,8 @@
       toren: "Om negen uur luidde de klok. Of rinkelde ze? Ik weet het niet meer.",
       slaapzaal: "Hier sliepen ze, bij een kaarsje naast het bed. Maar één vlam beweegt niet…",
       kapel: "Het altaar stond altijd in kaarslicht. Wie schijnt daar zo koud op?",
-      poortBadge: "Mijn poort. Door de kier scheen altijd warm licht. Waarom is het nu zo wit?",
+      poortSleutel: "Mijn poort is op slot. Waar hing de sleutel ook alweer?",
+      poortSlot: "Mijn poort. En jij hebt de sleutel.",
       poortKlas: "Dit… is van nu. Hoe komt dit hier?",
     },
     // wat Lee zegt als je de fout gevonden hebt
@@ -133,7 +146,8 @@
       toren: "Een klok. Natuurlijk was het een klok.",
       slaapzaal: "Een echte vlam. Zo sliepen ze.",
       kapel: "Enkel kaarslicht. Ik zie de kleuren in het raam weer.",
-      poortBadge: "Ze gaat open… Daar komt dat koude licht vandaan.",
+      poortSleutel: "Een sleutel… Die hing daar altijd. Neem hem mee.",
+      poortSlot: "Ze gaat open… Wat staat daar?",
     },
     // letterlijke uitleg: enkel als je echt vastzit (hulpniveau 3), en bij een gedoofde kaars
     task: {
@@ -141,11 +155,30 @@
       toren: "Houd je vinger op het scherm en je vlam op de rode schoolbel naast de klok.",
       slaapzaal: "Houd je vinger op het scherm en je vlam op het kaarsje bij het bed links: het brandt koud.",
       kapel: "Houd je vinger op het scherm en je vlam op de spot tegen de balk, linksboven het raam.",
-      poortBadge: "Houd je vinger op het scherm en je vlam op de witte kier tussen de deuren.",
+      poortSleutel: "De poort is op slot. Ga terug naar de slaapzaal: de sleutel hangt aan het bed het dichtst bij het raam. Tik erop.",
+      poortSlot: "Richt op het slot in de rechterdeur en houd je vinger op het scherm.",
       poortKlas: "Houd je vinger op het scherm en je vlam op het lokaal achter de poort.",
       relight: "Je kaars is uit. Richt op een vlam op de muur en tik om ze weer aan te steken.",
       end: "",
     },
+    // hulp, stap 1: Lee herinnert zich iets preciezer (je moet nog altijd zelf zoeken)
+    near: {
+      gang: "Het zoemt… ergens boven mijn hoofd, tegen de balken.",
+      toren: "Dat gerinkel komt van hoog, vlak bij de klok.",
+      slaapzaal: "Bij het eerste bed links… daar brandt iets dat niet flakkert.",
+      kapel: "Iemand schijnt van boven op mijn altaar. Van onder de balk.",
+      poortSleutel: "De zuster die de poort bewaakte, sliep vlak bij het raam. Haar sleutel hing aan haar bed.",
+      poortSlot: "Het slot zit in de rechterdeur, waar de twee deuren elkaar raken.",
+      poortKlas: "Dat lokaal… het staat midden in mijn poort.",
+    },
+    // je probeert de poort zonder sleutel
+    locked: "Op slot. De sleutel hing hier niet… die hing bij de zuster die de poort bewaakte.",
+    // je houdt je licht stil op iets dat er altijd was
+    miss: [
+      "Nee… dat was er altijd.",
+      "Dat hoort hier. Dat ken ik.",
+      "Nee. Kijk nog eens.",
+    ],
     say: {
       start: "Help me. Ik weet niet meer wanneer ik ben.",
       snuffed: "Te snel. Je kaars is uit.",
@@ -178,7 +211,7 @@
       gang: { candles: ROOMS.gang.candles.map(() => ({ litUntil: 0 })) },
       toren: { ringT: -1e9 },
       kapel: { altar: ROOMS.kapel.altar.map(() => ({ litUntil: 0 })) },
-      poort: { openUntil: 0, klasGone: false },
+      poort: { openUntil: 0, klasGone: false, keyGoneUntil: 0, turn: 0 }, // turn = hoe ver de sleutel al omgedraaid is (0..1)
       fx: Object.fromEntries(FX_NAMES.map((n) => [n, 0])),    // tot wanneer staat elk echt voorwerp aan (0 = uit)
       climax: null,                                             // { id, phase, t0 }
       panes: Array.isArray(opts.panes) ? opts.panes.slice(0, cfg.panes) : [],
@@ -197,8 +230,9 @@
       world.fx[name] = on ? now + cfg.fxOnMs : 0;
       if (was !== on) emit({ kind: "fx", name, on });
     }
-    function lee(p, text) { if (text) toPhone(p.id, { t: "say", who: "lee", text }); }
-    function sayKey(p, key) { toPhone(p.id, { t: "say", who: "lee", text: TEXT.say[key] }); }
+    // voice = naam van het ingesproken fragment (public/audio/<voice>.mp3); de gsm speelt het af als het bestaat
+    function lee(p, text, voice) { if (text) toPhone(p.id, voice ? { t: "say", who: "lee", text, voice } : { t: "say", who: "lee", text }); }
+    function sayKey(p, key) { toPhone(p.id, { t: "say", who: "lee", text: TEXT.say[key], voice: key }); }
 
     // afstand tussen lamp en voorwerp, in scherfbreedtes (v wordt met de verhouding omgerekend)
     function dist(hit, el) { return Math.hypot(hit.u - el.u, (hit.v - el.v) * cfg.shardAspect); }
@@ -218,21 +252,31 @@
       return {
         id, color: color || "#ffb347", active: true, started: false, done: false,
         room: 0, lit: true, fast: 0, tapPending: false, input: null,
-        fix: 0, progress: 0, poortOpen: false, pane: -1, colored: false, waiting: false,
-        hint: 0, hintSent: -1, progSent: -1, hintSentT: -1e9, lastSt: "", roomT: 0,
+        fix: 0, progress: 0, poortOpen: false, hasKey: false, pane: -1, colored: false, waiting: false,
+        hint: 0, onT: false, hintSent: -1, progSent: -1, hintSentT: -1e9, lastSt: "", roomT: 0,
+        missT: 0, misses: 0, missLock: false,
         phase: "", actT: 0, help: 0, helpT: 0,
       };
     }
 
-    // welke stap ben je aan het doen? (alle kamers: "fout"; de poort heeft er twee)
+    // welke stap ben je aan het doen? (alle kamers: "fout"; de poort heeft er drie: sleutel, slot, klas)
     function phaseOf(p) {
       const room = roomOf(p);
-      if (room === "poort") return p.poortOpen ? "klas" : "badge";
+      if (room === "poort") return p.poortOpen ? "klas" : p.hasKey ? "slot" : "sleutel";
       return "fout";
     }
-    function keyOf(p) { const room = roomOf(p); return room === "poort" ? (p.poortOpen ? "poortKlas" : "poortBadge") : room; }
-    // waar zit de fout die deze speler nu moet vinden?
-    function targetOf(p) { const room = roomOf(p); return room === "poort" && p.poortOpen ? ROOMS.poort.klas : ROOMS[room].wrong; }
+    const PHASE_KEY = { sleutel: "poortSleutel", slot: "poortSlot", klas: "poortKlas" };
+    function keyOf(p) { const room = roomOf(p); return room === "poort" ? PHASE_KEY[phaseOf(p)] : room; }
+    // waar moet deze speler nu zijn licht op houden (of op tikken)? Zonder sleutel aan de poort: de sleutel
+    // in de slaapzaal (targetShard zegt in welke scherf het doel ligt)
+    function targetOf(p) {
+      const room = roomOf(p), ph = phaseOf(p);
+      if (room !== "poort") return ROOMS[room].wrong;
+      return ph === "sleutel" ? ROOMS.slaapzaal.sleutel : ROOMS.poort[ph];
+    }
+    function targetShard(p) { return phaseOf(p) === "sleutel" ? "slaapzaal" : roomOf(p); }
+    // hangt de sleutel aan het bed? (niet als iemand hem net nam)
+    const keyVisible = () => world.poort.keyGoneUntil <= now;
 
     function stOf(p) {
       const room = roomOf(p), k = keyOf(p);
@@ -249,7 +293,8 @@
       }
       return {
         t: "st", room: p.room, roomId: room, roomName: NAMES[room], phase: phaseOf(p), task, diary, help: p.help, lit: p.lit,
-        colored: p.colored, color: p.color, done: p.done, started: p.started,
+        colored: p.colored, color: p.color, done: p.done, started: p.started, key: p.hasKey,
+        voice: diary ? "lee-" + k : "", // fragment bij Lee's zin over deze stap (de gsm speelt het één keer)
         climax: world.climax ? world.climax.phase : "",
       };
     }
@@ -278,8 +323,8 @@
     function enterRoom(p) {
       const room = roomOf(p), R = rooms[room];
       if (R.fixedUntil > now) R.fixedUntil = Math.min(R.fixedUntil, now + cfg.forgetOnEnterMs);
-      p.fix = 0; p.progress = 0; p.roomT = now;
-      // staat de poort al open (iemand anders opende ze), dan sla je de badge over: het lokaal is meteen de fout
+      p.fix = 0; p.progress = 0; p.roomT = now; p.misses = 0; p.missT = 0;
+      // staat de poort al open (iemand anders opende ze), dan sla je sleutel en slot over: het lokaal is meteen de fout
       if (room === "poort" && !p.poortOpen && world.poort.openUntil > now && !world.poort.klasGone) p.poortOpen = true;
     }
 
@@ -300,7 +345,7 @@
       }
       sound("fix"); sound("uit-" + room);
       toPhone(p.id, { t: "fixed", room });
-      lee(p, TEXT.fixed[room]);
+      lee(p, TEXT.fixed[room], "fixed-" + room);
       p.room++;
       emit({ kind: "complete", id: p.id, room });
       enterRoom(p);
@@ -320,19 +365,33 @@
       emit({ kind: "pane", index: p.pane, color: p.color });
     }
 
-    // poort, stap 1: de badgelezer piept groen en de poort zwaait open; erachter een klaslokaal van vandaag
+    // de sleutel nemen (kan altijd, in welke kamer je ook bent): hij verdwijnt van het bed en zit nu op je gsm
+    function takeKey(p) {
+      p.hasKey = true;
+      if (roomOf(p) === "poort") { p.fix = 0; p.progress = 0; p.misses = 0; }
+      // iedereen die nog speelt, heeft hem ooit nodig: wie ook zoekt, ziet hem snel weer hangen
+      const others = [...players.values()].some((q) => q !== p && playing(q) && !q.hasKey && !q.poortOpen);
+      world.poort.keyGoneUntil = now + (others ? cfg.sharedFixMs : cfg.fixedShowMs);
+      emit({ kind: "key", id: p.id });
+      toPhone(p.id, { t: "fixed", room: "sleutel" });
+      sound("sleutel");
+      lee(p, TEXT.fixed.poortSleutel, "sleutel-gevonden");
+      sendSt(p);
+    }
+
+    // poort, stap 2: de sleutel draait om in het slot en de poort zwaait open; erachter een klaslokaal van vandaag
     function openPoort(p) {
-      p.poortOpen = true; p.fix = 0; p.progress = 0;
+      p.poortOpen = true; p.hasKey = false; p.fix = 0; p.progress = 0;
       world.poort.openUntil = now + cfg.fixedShowMs; world.poort.klasGone = false;
       rooms.poort.doubt = 0;
       emit({ kind: "poortOpen", id: p.id });
-      // de poort is open voor iedereen die er staat: wie nog aan de badge zat, ziet nu ook het lokaal
+      // de poort is open voor iedereen die er staat: wie nog zocht of een sleutel had, ziet nu ook het lokaal
       for (const q of players.values()) if (q !== p && playing(q) && roomOf(q) === "poort" && !q.poortOpen) {
-        q.poortOpen = true; q.fix = 0; q.progress = 0; sendSt(q);
+        q.poortOpen = true; q.hasKey = false; q.fix = 0; q.progress = 0; sendSt(q);
       }
       toPhone(p.id, { t: "fixed", room: "poort" });
-      sound("badge"); sound("poort");
-      lee(p, TEXT.fixed.poortBadge);
+      sound("slot"); sound("poort");
+      lee(p, TEXT.fixed.poortSlot, "poort-open");
       sendSt(p);
     }
 
@@ -374,7 +433,7 @@
       }
       C.phase = CLIMAX[i + 1]; C.t0 = now;
       emit({ kind: "climax", phase: C.phase, id: C.id });
-      if (C.phase === "overbelast") { sound("overbelast"); if (p) lee(p, TEXT.climax.overbelast); fx("bel", true); }
+      if (C.phase === "overbelast") { sound("overbelast"); if (p) lee(p, TEXT.climax.overbelast, "climax-overbelast"); fx("bel", true); }
       if (C.phase === "zwart") {
         // kortsluiting: alles van vandaag valt tegelijk uit
         for (const n of FX_NAMES) if (n !== "bel") fx(n, false);
@@ -391,6 +450,7 @@
         for (const k of ORDER) { rooms[k].fixedAt = now; rooms[k].fixedUntil = now + cfg.fixedShowMs; world.memory[k] = 0.6; }
         world.gang.candles.forEach((c) => { c.litUntil = now + cfg.candleBurnMs; });
         world.kapel.altar.forEach((c) => { c.litUntil = now + cfg.candleBurnMs; });
+        emit({ kind: "einde", id: C.id }); // de projectie speelt het ingesproken einde in de zaal
         if (p) { lee(p, TEXT.climax.terug1); p.terug2At = now + cfg.climaxMs.terug * 0.5; }
       }
       for (const q of players.values()) if (q.active && q.started) sendSt(q, true);
@@ -420,13 +480,29 @@
 
     // je vlam voelt het koude licht: hoe dichter bij de fout, hoe sterker (gsm: koude gloed, trillen).
     // p = hoe ver Lee's twijfel is (0..1): de gsm toont een ring rond de kaars die volloopt.
-    function sendHint(p, h) {
-      p.hint = h;
-      const pr = p.progress || 0;
-      if ((Math.abs(h - p.hintSent) > 0.05 || Math.abs(pr - p.progSent) > 0.04 || (pr === 0 && p.progSent > 0)) && now - p.hintSentT >= cfg.hintEveryMs) {
-        p.hintSent = h; p.progSent = pr; p.hintSentT = now;
-        toPhone(p.id, { t: "hint", v: +h.toFixed(2), hold: pr > 0 ? 1 : 0, p: +pr.toFixed(2) });
+    // h = hoe dicht je bij de fout bent (0..1): enkel voor de zoem op de projectie (geluid als hint).
+    // De gsm krijgt enkel te horen of je licht er precies op valt (v = 0/1): dan sputtert je vlam koud.
+    function sendHint(p, h, onT) {
+      p.hint = h; p.onT = !!onT;
+      const v = onT ? 1 : 0, pr = p.progress || 0;
+      if ((v !== p.hintSent || Math.abs(pr - p.progSent) > 0.04 || (pr === 0 && p.progSent > 0)) && now - p.hintSentT >= cfg.hintEveryMs) {
+        p.hintSent = v; p.progSent = pr; p.hintSentT = now;
+        toPhone(p.id, { t: "hint", v, hold: pr > 0 ? 1 : 0, p: +pr.toFixed(2) });
       }
+    }
+
+    // een foute gok: je hield je licht stil op iets dat er altijd was
+    function miss(p) {
+      p.missT = 0; p.missLock = true; p.fix = 0; p.misses++;
+      sound("mis");
+      toPhone(p.id, { t: "miss" });
+      if (p.misses >= cfg.missMax) { // te veel getwijfeld: je kaars dooft
+        p.misses = 0; p.lit = false; p.progress = 0;
+        sound("snuf"); sendHint(p, 0, false); sendSt(p);
+        return;
+      }
+      const mi = (p.misses - 1) % TEXT.miss.length;
+      lee(p, TEXT.miss[mi], "mis-" + (mi + 1));
     }
 
     function stepPlayer(p, dt) {
@@ -442,13 +518,13 @@
         return;
       }
       // iemand anders zit in de climax: tijdens de overbelasting en de black-out staat alles stil
-      if (world.climax && world.climax.phase !== "terug" && world.climax.phase !== "vol") { p.fix = 0; p.progress = 0; sendHint(p, 0); return; }
+      if (world.climax && world.climax.phase !== "terug" && world.climax.phase !== "vol") { p.fix = 0; p.progress = 0; sendHint(p, 0, false); return; }
 
       // te snel bewegen = kaars dooft (vergevingsgezind: je moet even te snel blijven)
       if (inp.speed > cfg.snuffSpeed) p.fast += dt; else p.fast = Math.max(0, p.fast - dt * 2);
       if (p.lit && p.fast > cfg.snuffTime) {
         p.lit = false; p.fast = 0; p.fix = 0; p.progress = 0;
-        sound("snuf"); sendHint(p, 0); sendSt(p); // de gsm toont het zelf (rookpluim + één regel uitleg)
+        sound("snuf"); sendHint(p, 0, false); sendSt(p); // de gsm toont het zelf (rookpluim + één regel uitleg)
         return;
       }
       if (!p.lit) {
@@ -456,31 +532,61 @@
         return;
       }
 
-      const room = roomOf(p), target = targetOf(p);
-      if (hit && hit.shard === room) world.memory[room] = Math.min(1, world.memory[room] + dt * 0.1);
+      // de sleutel in de slaapzaal: wie hem ziet, kan hem altijd nemen (tikken)
+      if (tap && !p.hasKey && !p.poortOpen && keyVisible() && on(hit, "slaapzaal", ROOMS.slaapzaal.sleutel)) takeKey(p);
 
-      // hoe dicht ben je bij de fout?
+      const room = roomOf(p), phase = phaseOf(p), target = targetOf(p), tShard = targetShard(p);
+      const electric = phase === "fout" || phase === "klas"; // enkel dingen van nu zoemen en laten je vlam koud sputteren
+
+      // hoe dicht ben je bij de fout? (enkel voor de zoem: zien moet je zelf, in het licht van je kaars)
       let h = 0;
-      if (hit && hit.shard === room) h = Math.max(0, 1 - Math.max(0, dist(hit, target) - target.r) / cfg.hintRange);
-      sendHint(p, h);
+      if (electric && hit && hit.shard === room) h = Math.max(0, 1 - Math.max(0, dist(hit, target) - target.r) / cfg.hintRange);
+      const onT = on(hit, tShard, target);
+      sendHint(p, h, electric && onT);
 
+      // aan de poort zonder sleutel: het slot rammelt, Lee weet niet meer waar de sleutel hing. Terug zoeken.
+      if (phase === "sleutel") {
+        p.fix = 0; p.progress = 0;
+        if (inp.hold && on(hit, "poort", ROOMS.poort.slot)) {
+          if (!p.lockTried) {
+            p.lockTried = true; p.lockTries = (p.lockTries || 0) + 1;
+            sound("rammel"); toPhone(p.id, { t: "miss" }); emit({ kind: "locked", id: p.id });
+            // de tweede keer weet Lee het weer een beetje: waar de sleutel hing
+            if (p.lockTries >= 2) lee(p, TEXT.near.poortSleutel, "hint-poortSleutel"); else lee(p, TEXT.locked, "op-slot");
+          }
+        } else if (!inp.hold) p.lockTried = false;
+        return;
+      }
+
+      const still = (inp.speed || 0) <= cfg.stillSpeed;
       // een andere bezoeker zit in de climax en de poort is van hem: wachten tot het voorbij is
       const blocked = room === "poort" && p.poortOpen && !!world.climax;
-      if (!blocked && inp.hold && on(hit, room, target)) {
-        p.fix += dt / cfg.fixS;
+      if (!blocked && inp.hold && onT) {
+        p.missT = 0;
+        if (still) p.fix += dt / cfg.fixS; // Lee kijkt enkel als je je licht stilhoudt
         if (p.fix >= 1) {
           if (room !== "poort") fixRoom(p);
           else if (!p.poortOpen) openPoort(p);
           else startClimax(p);
           return;
         }
-      } else p.fix = Math.max(0, p.fix - dt * cfg.fixDecay);
+      } else {
+        p.fix = Math.max(0, p.fix - dt * cfg.fixDecay);
+        // gokken kost iets: stil vasthouden op iets in deze kamer dat er altijd was
+        const guess = !blocked && inp.hold && still && hit && hit.shard === room && !p.missLock
+          && dist(hit, target) > target.r + cfg.assist + cfg.missMargin;
+        if (guess) { p.missT += dt; if (p.missT >= cfg.missS) miss(p); }
+        else if (!inp.hold) { p.missT = 0; p.missLock = false; }
+        else p.missT = Math.max(0, p.missT - dt);
+        if (!p.lit) return;
+      }
       p.progress = Math.min(1, p.fix);
-      rooms[room].doubt = Math.max(rooms[room].doubt, p.progress);
+      if (phase === "slot") world.poort.turn = Math.max(world.poort.turn, p.progress); // de sleutel draait mee
+      else rooms[room].doubt = Math.max(rooms[room].doubt, p.progress);
     }
 
     // vastlopen = de fout wordt duidelijker (flikkert en zoemt harder); pas op niveau 3 komt er uitleg
-    function memoryHint(p, level) { emit({ kind: "memory", id: p.id, room: roomOf(p), phase: phaseOf(p), level }); }
+    function memoryHint(p, level) { emit({ kind: "memory", id: p.id, room: targetShard(p), phase: phaseOf(p), level }); }
     function stepHelp(p) {
       if (!p.active || !p.started || p.done || p.endAt || world.climax) return;
       const ph = roomOf(p) + ":" + phaseOf(p);
@@ -488,7 +594,10 @@
       if (!p.lit || p.progress > 0) p.actT = now;
       const steps = roomOf(p) === "gang" ? cfg.helpGangMs : cfg.helpMs, stuck = now - p.actT;
       const level = stuck >= steps[2] ? 3 : stuck >= steps[1] ? 2 : stuck >= steps[0] ? 1 : 0;
-      if (level > p.help) { p.help = level; p.helpT = now; memoryHint(p, level); }
+      if (level > p.help) {
+        p.help = level; p.helpT = now; memoryHint(p, level);
+        if (level === 1) lee(p, TEXT.near[keyOf(p)], "hint-" + keyOf(p)); // Lee herinnert zich iets preciezer
+      }
       else if (p.help === 3 && level === 3 && now - p.helpT >= cfg.helpRepeatMs) { p.helpT = now; memoryHint(p, 3); }
       else if (level === 0 && p.help > 0 && p.help < 3) p.help = 0; // weer op weg: de hulp zakt (de uitleg blijft staan als je ze al zag)
     }
@@ -503,7 +612,8 @@
         if (n !== "bel" && world.fx[n] > now && !isFixed(k)) fx(n, false);
       }
       // herinneringen vervagen langzaam: Lee vergeet
-      for (const k of ORDER) world.memory[k] = Math.max(isFixed(k) ? 0.35 : 0, world.memory[k] - dt * 0.02);
+      // vergeet Lee een kamer, dan zakt die snel terug in het donker (anders zie je de fout zonder te zoeken)
+      for (const k of ORDER) world.memory[k] = isFixed(k) ? Math.max(0.35, world.memory[k] - dt * 0.02) : Math.max(0, world.memory[k] - dt * 0.8);
       stepClimax();
       // zolang iemand aan het lokaal achter de poort zit, blijft de poort open
       if (!world.climax && world.poort.openUntil > now
@@ -515,7 +625,7 @@
     }
 
     const api = {
-      cfg, players, world, ORDER, WALL, ROOMS, TEXT, NAMES, FX_OF, FX_NAMES, phaseOf, targetOf, isFixed,
+      cfg, players, world, ORDER, WALL, ROOMS, TEXT, NAMES, FX_OF, FX_NAMES, phaseOf, targetOf, targetShard, isFixed,
       join(id, color) {
         let p = players.get(id);
         if (!p) { p = newPlayer(id, color); players.set(id, p); }
@@ -532,6 +642,7 @@
         p.started = true; world.resting = false; world.lastActive = now;
         enterRoom(p);
         sayKey(p, "start");
+        emit({ kind: "intro", id: p.id }); // de projectie speelt de ingesproken intro in de zaal
         sendSt(p, true);
         return p;
       },
@@ -546,7 +657,7 @@
       // voortgang bewaren en terugzetten (bv. als de projectie herlaadt): enkel wat nodig is om verder te spelen
       snapshot() {
         const list = [];
-        for (const p of players.values()) if (p.started) list.push({ id: p.id, color: p.color, room: p.room, done: p.done, poortOpen: p.poortOpen, lit: p.lit, pane: p.pane, colored: p.colored });
+        for (const p of players.values()) if (p.started) list.push({ id: p.id, color: p.color, room: p.room, done: p.done, poortOpen: p.poortOpen, hasKey: p.hasKey, lit: p.lit, pane: p.pane, colored: p.colored });
         return { players: list };
       },
       restore(snap) {
@@ -555,7 +666,7 @@
           if (!s || typeof s.id !== "string") continue;
           const p = newPlayer(s.id, s.color);
           Object.assign(p, { started: true, active: false, room: Math.max(0, Math.min(ORDER.length - 1, s.room | 0)),
-            done: !!s.done, poortOpen: false, lit: s.lit !== false, pane: Number.isInteger(s.pane) ? s.pane : -1, colored: !!s.colored });
+            done: !!s.done, poortOpen: false, hasKey: !!s.hasKey, lit: s.lit !== false, pane: Number.isInteger(s.pane) ? s.pane : -1, colored: !!s.colored });
           players.set(p.id, p);
         }
       },
@@ -565,6 +676,7 @@
         now = t;
         // twijfel = de hoogste voortgang van wie nu op de fout schijnt (de projectie laat het beeld zo flikkeren)
         for (const k of ORDER) rooms[k].doubt = 0;
+        world.poort.turn = 0;
         for (const p of players.values()) { stepPlayer(p, dt); stepHelp(p); if (p.active && p.started) sendSt(p); }
         stepWorld(dt);
         return out.splice(0);

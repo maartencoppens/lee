@@ -26,7 +26,25 @@ const TYPES = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
 };
+// ingesproken fragmenten van Lee: public/audio/<naam>.mp3 (of .m4a/.wav/.ogg). Wat er niet is, wordt overgeslagen.
+const AUDIO_DIR = path.join(PUBLIC, "audio");
+const AUDIO_EXT = [".mp3", ".m4a", ".aac", ".wav", ".ogg"];
+function voiceList() {
+  const out = {};
+  try {
+    for (const f of fs.readdirSync(AUDIO_DIR)) {
+      const ext = path.extname(f).toLowerCase(), name = path.basename(f, path.extname(f));
+      if (AUDIO_EXT.includes(ext) && !out[name]) out[name] = "/audio/" + encodeURIComponent(f);
+    }
+  } catch {}
+  return out;
+}
 
 const server = http.createServer((req, res) => {
   let url = decodeURIComponent(req.url.split("?")[0]);
@@ -47,10 +65,30 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ ok: true, players: activeCount(), displays: displays.size, fx: fxClients.size }));
   }
+  if (url === "/voices.json") {
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    return res.end(JSON.stringify(voiceList()));
+  }
   const file = path.join(PUBLIC, path.normalize(url));
   if (!file.startsWith(PUBLIC)) {
     res.writeHead(403);
     return res.end();
+  }
+  // geluid: met Range-ondersteuning (Safari op iPhone speelt audio enkel af als de server stukjes kan sturen)
+  if (AUDIO_EXT.includes(path.extname(file).toLowerCase())) {
+    return fs.stat(file, (err, st) => {
+      if (err || !st.isFile()) { res.writeHead(404); return res.end(); }
+      const type = TYPES[path.extname(file).toLowerCase()], m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || "");
+      if (!m) {
+        res.writeHead(200, { "Content-Type": type, "Content-Length": st.size, "Accept-Ranges": "bytes", "Cache-Control": "max-age=3600" });
+        return fs.createReadStream(file).pipe(res);
+      }
+      let start = m[1] === "" ? Math.max(0, st.size - Number(m[2])) : Number(m[1]);
+      let end = m[1] !== "" && m[2] !== "" ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+      if (start > end || start >= st.size) { res.writeHead(416, { "Content-Range": `bytes */${st.size}` }); return res.end(); }
+      res.writeHead(206, { "Content-Type": type, "Content-Length": end - start + 1, "Content-Range": `bytes ${start}-${end}/${st.size}`, "Accept-Ranges": "bytes", "Cache-Control": "max-age=3600" });
+      fs.createReadStream(file, { start, end }).pipe(res);
+    });
   }
   fs.readFile(file, (err, data) => {
     if (err) {

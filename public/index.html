@@ -47,6 +47,13 @@
   #flameArea.hold { background:radial-gradient(ellipse at 50% 60%, rgba(255,179,71,.18), transparent 70%); }
   #flameCv { position:absolute; inset:0; width:100%; height:100%; }
   /* duimafdruk: toont de belangrijkste handeling (vasthouden) tot je ze één keer gedaan hebt */
+  /* de oude sleutel van de poort: zit op je gsm zodra je hem van de spijker nam */
+  #keyIcon { position:absolute; right:9%; bottom:8%; width:64px; height:64px; opacity:0; transform:translateY(14px) rotate(-30deg) scale(.6);
+    transition:opacity .6s, transform .8s cubic-bezier(.2,1.6,.4,1); pointer-events:none; filter:drop-shadow(0 0 8px rgba(255,180,90,.45)); }
+  #keyIcon.on { opacity:1; transform:none; }
+  /* aan de poort met de sleutel: je gsm wordt de sleutel (vasthouden = omdraaien) */
+  body.keymode #keyIcon { opacity:0; }
+  body.keymode #flameArea { background:radial-gradient(60% 50% at 50% 48%, rgba(200,146,90,.16), transparent 70%); }
   #thumb { position:absolute; left:50%; bottom:3%; transform:translateX(-50%); white-space:nowrap; display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; transition:opacity .5s; }
   #thumb.gone { opacity:0; }
   #thumb .print { width:58px; height:70px; border-radius:50% 50% 46% 46%; border:2px solid rgba(255,230,190,.95);
@@ -134,7 +141,10 @@
 <section class="screen" id="play">
   <div id="top"><div id="rooms"><i></i><i></i><i></i><i></i><i></i></div><span id="roomName">&nbsp;</span></div>
   <span id="conn"></span>
-  <div id="flameArea"><canvas id="flameCv"></canvas><div id="thumb"><div class="print"></div><span>Houd je duim op de kaars</span></div></div>
+  <div id="flameArea"><canvas id="flameCv"></canvas><div id="thumb"><div class="print"></div><span>Houd je duim op de kaars</span></div>
+    <svg id="keyIcon" viewBox="0 0 64 64" aria-label="sleutel"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <g stroke="#c8925a" stroke-width="7"><circle cx="18" cy="18" r="10"/><path d="M25 25 L52 52 M44 44 L50 38 M49 49 L55 43"/></g>
+      <g stroke="#3a2b1e" stroke-width="3.5"><circle cx="18" cy="18" r="10"/><path d="M25 25 L52 52 M44 44 L50 38 M49 49 L55 43"/></g></g></svg></div>
   <div id="diary"></div>
   <div id="say"></div>
   <div id="task"></div>
@@ -357,13 +367,20 @@ document.addEventListener("visibilitychange", () => {
 function buzz(ms){ try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
 
 // ---------- verhaaltoestand (komt van de projectie) ----------
-const game = { room:0, roomName:"", task:"", lit:true, colored:false, done:false, hint:0, hintHold:0, prog:0, fixedT:-1e9, leeT:-1e9, climax:"", blackT:-1e9 };
+let lastStVoice = "", fixedCount = 0;
+const game = { keyDoneT:-1e9, phase:"", key:false, roomId:"", room:0, roomName:"", task:"", lit:true, colored:false, done:false, hint:0, hintHold:0, prog:0, fixedT:-1e9, leeT:-1e9, missT:-1e9, climax:"", blackT:-1e9 };
 let heldOnce = false; // de duimafdruk verdwijnt na de eerste keer vasthouden
 try { heldOnce = sessionStorage.getItem("lee-held") === "1"; } catch {}
 let endShown = false;
 
 function onSt(m){
   Object.assign(game, { room:m.room, roomName:m.roomName, task:m.task, lit:m.lit, colored:!!m.colored, done:m.done });
+  $("keyIcon").classList.toggle("on", !!m.key && !m.done);
+  game.phase = m.phase; game.key = !!m.key; game.roomId = m.roomId;
+  if (m.roomId === "poort" && !m.key) prefetchVoice("op-slot");
+  setKeyMode(!!m.key && m.phase === "slot" && m.roomId === "poort" && !m.done);
+  // Lee's zin bij een nieuwe stap ook ingesproken (één keer per stap; de gang start met de intro op de projectie)
+  if (m.voice && m.voice !== lastStVoice){ lastStVoice = m.voice; if (m.voice !== "lee-gang" || fixedCount > 0) voice(m.voice); }
   $("roomName").textContent = m.done ? "" : m.roomName;
   // vijf vlammetjes: hersteld / nu / nog niet (zelfde volgorde als op de muur)
   [...$("rooms").children].forEach((el, i) => { el.className = m.done || i < m.room ? "done" : i === m.room ? "now" : ""; });
@@ -388,15 +405,86 @@ function showLine(text, react){
 }
 function onSay(m){
   game.leeT = performance.now(); buzz([30, 60, 30]);
+  if (m.voice) voice(m.voice);
   sayBusy = true; showLine(m.text, true);
   clearTimeout(sayTimer); sayTimer = setTimeout(() => { sayBusy = false; showLine($("diary").textContent, false); }, 4500);
 }
 function updateThumb(){
-  const show = !heldOnce && game.lit && !game.done && !game.climax && $("play").classList.contains("on");
+  $("thumb").querySelector("span").textContent = keyMode ? "Houd je duim op de sleutel" : "Houd je duim op de kaars";
+  const show = (keyMode ? !keyHeldOnce : !heldOnce) && game.lit && !game.done && !game.climax && $("play").classList.contains("on");
   $("thumb").classList.toggle("gone", !show);
 }
 // Lee heeft gekozen: warme flits rond je kaars en een duidelijke trilling
-function onFixed(){ game.fixedT = performance.now(); game.prog = 0; buzz([40, 50, 120]); }
+function onFixed(m){
+  game.fixedT = performance.now(); game.prog = 0; buzz([40, 50, 120]); fixedCount++;
+  if (m && m.room === "poort"){ game.keyDoneT = performance.now(); } // de sleutel is helemaal omgedraaid: nog even tonen
+}
+
+// ---------- de sleutel: aan de poort wordt je gsm de sleutel ----------
+let keyMode = false, keyHeldOnce = false;
+function setKeyMode(on){
+  if (on === keyMode) return;
+  keyMode = on; document.body.classList.toggle("keymode", on);
+  if (on){ keyHeldOnce = false; buzz([20, 60, 20]); }
+  updateThumb();
+}
+// een grote oude sleutel; turn 0..1 = hoe ver hij al omgedraaid is (een kwartslag)
+function drawBigKey(g, w, h, t, turn, glow){
+  g.clearRect(0, 0, w, h);
+  drawRing(g, w, h, t, { ring:true });
+  const cx = w / 2, cy = h * 0.48, s = Math.min(w, h) * 0.006;
+  const wob = turn > 0 && turn < 1 ? Math.sin(t / 45) * 0.015 : 0;
+  // warme gloed achter de sleutel (sterker als hij draait)
+  const gg = g.createRadialGradient(cx, cy, 0, cx, cy, Math.min(w, h) * 0.42);
+  gg.addColorStop(0, `rgba(255,190,110,${0.18 + 0.25 * glow})`); gg.addColorStop(1, "rgba(255,190,110,0)");
+  g.fillStyle = gg; g.fillRect(0, 0, w, h);
+  g.save(); g.translate(cx, cy); g.rotate(-Math.PI / 4 + turn * Math.PI / 2 + wob);
+  g.lineCap = "round"; g.lineJoin = "round";
+  for (const [col, lw] of [["#c8925a", 9 * s], ["#3a2b1e", 5 * s]]){
+    g.strokeStyle = col; g.lineWidth = lw;
+    g.beginPath(); g.ellipse(0, -30 * s, 13 * s, 15 * s, 0, 0, Math.PI * 2); g.stroke();             // ring
+    g.beginPath(); g.ellipse(0, -30 * s, 5 * s, 6 * s, 0, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(0, -15 * s); g.lineTo(0, 42 * s); g.stroke();                              // steel
+    g.beginPath(); g.moveTo(0, 26 * s); g.lineTo(11 * s, 26 * s); g.lineTo(11 * s, 32 * s);            // baard
+    g.moveTo(0, 38 * s); g.lineTo(14 * s, 38 * s); g.lineTo(14 * s, 42 * s); g.stroke();
+  }
+  g.restore();
+}
+
+// ---------- de stem van Lee ----------
+// Ingesproken fragmenten staan als public/audio/<naam>.mp3; /voices.json zegt welke er zijn. Ze spelen op de gsm
+// zelf (persoonlijk). Eén tegelijk; wat erna komt, wacht (maximaal één in de rij).
+let voices = {}, voiceQ = [], voiceBusy = false;
+const vo = new Audio(); vo.preload = "auto";
+function loadVoices(){ fetch("/voices.json").then(r => r.json()).then(v => { voices = v || {}; }).catch(() => {}); }
+loadVoices();
+// iOS: een audio-element mag pas spelen na een tik; bij "Steek een kaars aan" zetten we het één keer stil aan
+let voiceUnlocked = false;
+function unlockVoice(){
+  loadVoices();
+  if (voiceUnlocked || voiceBusy) return;
+  try {
+    vo.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+    const pr = vo.play(); if (pr) pr.then(() => { voiceUnlocked = true; }).catch(() => {});
+  } catch {}
+}
+// aan de poort: het fragment alvast ophalen, zodat het meteen speelt als het slot rammelt
+let prefetched = {};
+function prefetchVoice(name){ if (voices[name] && !prefetched[name]){ prefetched[name] = true; fetch(voices[name]).catch(() => {}); } }
+function voice(name){
+  if (!voices[name]) return;
+  if (voiceBusy){ voiceQ = [name]; return; }
+  voiceBusy = true; vo.src = voices[name];
+  const pr = vo.play(); if (pr) pr.catch(() => { voiceBusy = false; });
+}
+vo.onended = vo.onerror = () => { voiceBusy = false; const n = voiceQ.shift(); if (n) voice(n); };
+// je licht valt precies op iets van nu: je vlam sputtert koud, één korte trilling (geen warm/koud-spel)
+function onHint(m){
+  if (m.v && !game.hint) buzz(25);
+  game.hint = m.v ? 1 : 0; game.hintHold = m.hold || 0; game.prog = m.p || 0;
+}
+// een foute gok: Lee zegt nee, je vlam krimpt even en flakkert
+function onMiss(){ game.missT = performance.now(); buzz([15, 40, 15]); }
 // climax: bij de black-out wordt je scherm zwart, enkel je kaars blijft (groter) over: het enige licht in de zaal
 function setBlackout(on){ document.body.classList.toggle("blackout", on); }
 function onClimax(m){
@@ -414,7 +502,7 @@ function showEnd(m){
 }
 
 // ---------- de vlam (canvas) ----------
-// De vlam voelt het koude licht van de fouten (hint 0..1): een koude gloed aan de rand, en ze beeft als je vasthoudt.
+// De vlam voelt het koude licht pas als je licht er precies op valt (hint 0/1): een koude gloed, en ze beeft als je vasthoudt.
 // Na de kapel krijgt ze jouw kleur. Tijdens de black-out is ze het enige licht: groter.
 const fcv = $("flameCv"), fctx = fcv.getContext("2d");
 let bendV = 0, lastAng = null;
@@ -496,19 +584,27 @@ function renderFlame(t){
     if (lastAng){ const v = (a.x - lastAng.x) * 60; bendV += (Math.max(-1, Math.min(1, -v * 0.6)) - bendV) * 0.12; }
     lastAng = a;
     const color = game.colored && myColor ? myColor : "#ffb347", black = game.climax === "zwart";
+    const kd = t - game.keyDoneT;
+    if ((keyMode || kd < 1400) && !black){ // je gsm is de sleutel: vasthouden draait hem om (de projectie draait mee)
+      drawBigKey(fctx, fcv.width, fcv.height, t, kd < 1400 ? 1 : (game.prog || 0), kd < 1400 ? 1 - kd / 1400 : (game.hintHold ? 0.6 : 0));
+      if (game.hintHold && t - lastHintBuzz > 260){ buzz(8); lastHintBuzz = t; } // het slot tikt mee
+      requestAnimationFrame(renderFlame); return;
+    }
     // overbelasting (van wie ook in de zaal): je vlam stottert en flitst koud mee
     const over = game.climax === "overbelast" ? 0.5 + 0.5 * Math.random() : 0;
+    // foute gok: de vlam krimpt en flakkert even (±0,7 s)
+    const mk = (t - game.missT) / 700, missed = mk >= 0 && mk < 1 ? Math.sin(mk * Math.PI) : 0;
     drawFlame(fctx, fcv.width, fcv.height, t, {
       lit: game.lit, color,
-      tremble: black ? 0 : Math.max(over, game.hint * 0.25 + (game.hintHold ? 0.6 : 0)),
+      tremble: black ? 0 : Math.max(over, missed * 0.9, game.hint * 0.25 + (game.hintHold ? 0.6 : 0)),
       bend: black ? 0 : bendV,
       cold: black ? 0 : Math.max(over, game.hint),
       voice: black || t - game.leeT < 6000,
-      big: black ? 1.35 : 1,
+      big: black ? 1.35 : 1 - missed * 0.25,
       ring: !black,
     });
     // het koude licht ook voelen (Android): sneller naarmate je dichter bij de fout bent
-    if (!black && game.lit && game.hint > 0.4 && t - lastHintBuzz > 900 - game.hint * 650){ buzz(game.hintHold ? 18 : 10); lastHintBuzz = t; }
+    if (!black && game.lit && game.hint && game.hintHold && t - lastHintBuzz > 400){ buzz(12); lastHintBuzz = t; } // Lee twijfelt: zacht tikken zolang je vasthoudt
   }
   if ($("end").classList.contains("on")){
     const ec = $("endCv");
@@ -530,7 +626,9 @@ function down(key){
   fingers.add(key);
   if (!first || holding) return;
   holding = true; area.classList.add("hold");
+  if (!voiceUnlocked) unlockVoice(); // na herladen: de eerste aanraking zet het geluid aan
   if (!heldOnce){ heldOnce = true; try { sessionStorage.setItem("lee-held", "1"); } catch {} updateThumb(); }
+  if (keyMode && !keyHeldOnce){ keyHeldOnce = true; updateThumb(); }
   send({ t:"tap" }); sendPos(true); buzz(15);
 }
 function up(key){
@@ -614,8 +712,9 @@ function connect(){
     if (m.t === "k") onAck(m.s);
     if (m.t === "st") onSt(m);
     if (m.t === "say") onSay(m);
-    if (m.t === "hint"){ game.hint = m.v; game.hintHold = m.hold || 0; game.prog = m.p || 0; }
-    if (m.t === "fixed") onFixed();
+    if (m.t === "hint") onHint(m);
+    if (m.t === "miss") onMiss();
+    if (m.t === "fixed") onFixed(m);
     if (m.t === "climax") onClimax(m);
     if (m.t === "end") showEnd(m);
   };
@@ -751,6 +850,7 @@ updateCalText();
 function startPlay(){ show("play"); sizeFlame(); updateThumb(); }
 $("btnStart").onclick = async () => {
   goFullscreen(); // moet vanuit een tik gebeuren
+  unlockVoice();  // idem voor geluid op iPhone
   let granted = true;
   try {
     // iOS: toestemming moet vanuit een tik gevraagd worden
@@ -781,7 +881,7 @@ $("btnStart").onclick = async () => {
 function touchStart(){ startPlay(); const wait = setInterval(() => { if (connected){ clearInterval(wait); calibrate(); } }, 100); }
 $("btnCal").onclick = () => { calibrate(); startPlay(); };
 $("recal").onclick = () => { if (usingTouch){ calibrate(); } else { show("calibrate"); } };
-$("btnAgain").onclick = () => { endShown = false; send({ t:"again" }); $("say").textContent = ""; startPlay(); };
+$("btnAgain").onclick = () => { endShown = false; fixedCount = 0; lastStVoice = ""; unlockVoice(); send({ t:"again" }); $("say").textContent = ""; startPlay(); };
 document.addEventListener("visibilitychange", updateThumb);
 $("btnRetry").onclick = () => { if (ws) ws.close(); };
 </script>
