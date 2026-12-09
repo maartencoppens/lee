@@ -29,10 +29,12 @@ function sim(opts) {
 // (aan de poort zonder sleutel: terug naar de slaapzaal en de sleutel nemen met een tik; dan het slot, dan het lokaal)
 function fix(S, id) {
   const p = S.p(id), room = S.g.roomOf(p), t = S.g.targetOf(p);
-  if (S.g.phaseOf(p) === "sleutel") { S.at(id, "slaapzaal", t); S.tap(id); S.step(); return; }
+  if (S.g.phaseOf(p) === "sleutel") { seeKey(S, id); S.tap(id); S.step(); return; }
   S.at(id, room, t, { hold: true }); S.step(CFG.fixS + 0.1);
   S.at(id, room, t, { hold: false }); S.step();
 }
+// de sleutel eerst in je bundel zien glinsteren (luikje open), dan tikken om hem te nemen
+function seeKey(S, id) { S.at(id, "slaapzaal", ROOMS.slaapzaal.sleutel, { hold: true }); S.step(0.2); S.at(id, "slaapzaal", ROOMS.slaapzaal.sleutel); S.step(); }
 function toPoort(S, id) { for (let i = 0; i < 4; i++) fix(S, id); }
 function playAll(S, id) {
   toPoort(S, id); fix(S, id); fix(S, id); fix(S, id); // sleutel, slot, klas
@@ -69,6 +71,7 @@ test("de fout vraagt vasthouden: tikken, ernaast schijnen of te kort houden hers
   assert.strictEqual(S.g.roomOf(S.p("p1")), "gang", "enkel richten of tikken = niets");
   S.aim("p1", "gang", 0.5, 0.85, { hold: true }); S.step(3);
   assert.strictEqual(S.g.roomOf(S.p("p1")), "gang", "ernaast vasthouden = niets");
+  S.aim("p1", "gang", 0.5, 0.85); S.step();
   S.at("p1", "gang", w, { hold: true }); S.step(CFG.fixS * 0.6);
   assert.ok(S.p("p1").progress > 0.5 && S.g.world.rooms.gang.doubt > 0.5, "Lee twijfelt (projectie laat het beeld flikkeren)");
   S.at("p1", "gang", w, { hold: false }); S.step(2);
@@ -76,11 +79,13 @@ test("de fout vraagt vasthouden: tikken, ernaast schijnen of te kort houden hers
   assert.strictEqual(S.g.roomOf(S.p("p1")), "gang");
 });
 
-test("de zoem (geluid) wordt sterker als je dichterbij komt; de gsm reageert pas als je licht er precies op valt", () => {
+test("de zoem (geluid) wordt sterker als je dichterbij komt; de gsm reageert pas als de bundel er precies op valt", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
   S.aim("p1", "gang", 0.9, 0.9); S.step(0.3); const far = S.p("p1").hint;
   S.at("p1", "gang", ROOMS.gang.wrong); S.step(0.3); const near = S.p("p1").hint;
   assert.ok(near === 1 && far < 0.5, `ver ${far}, dichtbij ${near}`);
+  assert.ok(S.phone("p1", "hint").every((m) => m.v === 0), "met het luikje dicht: nog geen koude vonk");
+  S.at("p1", "gang", ROOMS.gang.wrong, { hold: true }); S.step(0.3);
   const hints = S.phone("p1", "hint"); assert.ok(hints.length >= 2 && hints[hints.length - 1].v === 1);
   assert.ok(hints.every((m) => m.v === 0 || m.v === 1), "de gsm krijgt geen warm/koud, enkel raak of niet");
   S.aim("p1", "toren", 0.5, 0.5); S.step(0.3);
@@ -122,7 +127,7 @@ test("poort: op slot; de sleutel hangt in de slaapzaal (terug zoeken), tik erop 
   S.at("p1", "poort", ROOMS.poort.slot, { hold: true }); S.step(0.2); S.at("p1", "poort", ROOMS.poort.slot); S.step();
   assert.ok(S.says("p1").includes(TEXT.near.poortSleutel), "tweede keer: Lee herinnert zich waar de sleutel hing");
   S.aim("p1", "slaapzaal", 0.5, 0.5); S.tap("p1"); assert.ok(!S.p("p1").hasKey, "naast de sleutel tikken helpt niet");
-  S.at("p1", "slaapzaal", ROOMS.slaapzaal.sleutel); S.tap("p1");
+  seeKey(S, "p1"); S.tap("p1");
   assert.ok(S.p("p1").hasKey && S.lastSt("p1").key, "de sleutel zit op je gsm");
   assert.ok(S.kinds("key").length === 1 && S.g.world.poort.keyGoneUntil > S.g.now(), "weg van het bed");
   assert.strictEqual(S.lastSt("p1").diary, TEXT.lee.poortSlot);
@@ -139,7 +144,7 @@ test("poort: op slot; de sleutel hangt in de slaapzaal (terug zoeken), tik erop 
 test("wie de sleutel onderweg al ziet, neemt hem mee: aan de poort meteen het slot", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
   fix(S, "p1"); // in de toren, maar je kijkt al eens rond in de slaapzaal
-  S.at("p1", "slaapzaal", ROOMS.slaapzaal.sleutel); S.tap("p1");
+  seeKey(S, "p1"); S.tap("p1");
   assert.ok(S.p("p1").hasKey && S.g.roomOf(S.p("p1")) === "toren");
   assert.ok(S.says("p1").includes(TEXT.fixed.poortSleutel));
   for (let i = 0; i < 3; i++) fix(S, "p1");
@@ -189,6 +194,7 @@ test("climax treft iedereen: tijdens overbelasting en black-out staat het spel v
   assert.strictEqual(S.lastSt("p2").climax, "overbelast");
   S.step((CFG.climaxMs.overbelast + CFG.climaxMs.zwart) / 1000);
   assert.strictEqual(S.g.world.climax.phase, "terug");
+  S.at("p2", "gang", ROOMS.gang.wrong); S.step(0.2); // luikje even los
   S.at("p2", "gang", ROOMS.gang.wrong, { hold: true }); S.step(CFG.fixS + 0.1);
   assert.strictEqual(S.g.roomOf(S.p("p2")), "toren", "daarna speelt p2 gewoon verder");
 });
@@ -262,34 +268,72 @@ test("zoeken: Lee kijkt enkel mee als je je licht stilhoudt", () => {
   S.at("p1", "gang", ROOMS.gang.wrong, { hold: true, speed: 1.2 }); S.step(CFG.fixS + 0.5);
   assert.strictEqual(S.g.roomOf(S.p("p1")), "gang", "al bewegend herstel je niets");
   assert.strictEqual(S.p("p1").progress, 0);
+  S.at("p1", "gang", ROOMS.gang.wrong); S.step(); // even los
   S.at("p1", "gang", ROOMS.gang.wrong, { hold: true }); S.step(CFG.fixS + 0.1);
   assert.strictEqual(S.g.roomOf(S.p("p1")), "toren", "stil: Lee kiest");
 });
 
-test("gokken kost iets: stil vasthouden op iets dat klopt, Lee zegt nee; drie keer en je kaars dooft", () => {
+test("gokken kost iets: stil vasthouden op iets dat klopt, Lee zegt nee (je kaars dooft nooit)", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
   const guess = () => { S.aim("p1", "gang", 0.2, 0.85, { hold: true }); S.step(CFG.missS + 0.1); S.aim("p1", "gang", 0.2, 0.85); S.step(); };
   guess(); assert.strictEqual(S.p("p1").misses, 1); assert.ok(S.says("p1").includes(TEXT.miss[0]));
   assert.strictEqual(S.phone("p1", "miss").length, 1, "de gsm sputtert");
   S.aim("p1", "gang", 0.2, 0.85, { hold: true }); S.step(CFG.missS * 3.5);
   assert.strictEqual(S.p("p1").misses, 2, "blijven liggen telt maar één keer: eerst loslaten");
-  assert.ok(S.p("p1").lit);
   S.aim("p1", "gang", 0.2, 0.85); S.step();
-  guess(); assert.strictEqual(S.p("p1").lit, false, "derde foute gok: kaars uit");
-  assert.strictEqual(S.lastSt("p1").task, TEXT.task.relight);
-  S.at("p1", "gang", ROOMS.gang.godslamp); S.tap("p1"); assert.ok(S.p("p1").lit && S.p("p1").misses === 0);
+  for (let i = 0; i < 4; i++) guess();
+  assert.ok(S.p("p1").lit, "na veel foute gokken brandt je kaars nog");
+  assert.ok(S.says("p1").includes(TEXT.miss[2]), "Lee wisselt haar antwoord af");
+  fix(S, "p1"); assert.strictEqual(S.g.roomOf(S.p("p1")), "toren", "en je kan gewoon verder");
   // vlak naast de fout is geen gok, en een gok in een andere scherf ook niet
-  S.aim("p1", "gang", ROOMS.gang.wrong.u + ROOMS.gang.wrong.r + 0.07, ROOMS.gang.wrong.v, { hold: true }); S.step(CFG.missS + 0.3);
-  S.aim("p1", "kapel", 0.5, 0.5, { hold: true }); S.step(CFG.missS + 0.3);
-  assert.strictEqual(S.p("p1").misses, 0);
+  const S2 = sim(); S2.g.join("p1"); S2.g.start("p1"); S2.step();
+  S2.aim("p1", "gang", ROOMS.gang.wrong.u + ROOMS.gang.wrong.r + 0.07, ROOMS.gang.wrong.v, { hold: true }); S2.step(CFG.missS + 0.3);
+  S2.aim("p1", "kapel", 0.5, 0.5, { hold: true }); S2.step(CFG.missS + 0.3);
+  assert.strictEqual(S2.p("p1").misses, 0);
+});
+
+test("de lantaarn: dicht = brede gloed zonder koud licht, open (h) = smalle bundel die het toont; geen hitte", () => {
+  assert.ok(CFG.slitScale > 1 && CFG.beamScale < 1 && CFG.beamScale < CFG.slitScale, "gloed breed, bundel smal");
+  const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
+  S.at("p1", "gang", ROOMS.gang.wrong); S.step(CFG.fixS + 0.5);
+  let hints = S.phone("p1", "hint");
+  assert.ok(!hints.length || hints[hints.length - 1].v === 0, "in de dichte gloed zie je het koude licht niet");
+  assert.strictEqual(S.g.roomOf(S.p("p1")), "gang", "met een dicht luikje laat je Lee niets zien");
+  S.aim("p1", "gang", 0.85, 0.85, { hold: true, speed: 1 }); S.step(12);
+  assert.ok(S.p("p1").beamOpen, "lang open: het luikje blijft open (geen hitte)");
+  S.at("p1", "gang", ROOMS.gang.wrong, { hold: true }); S.step(0.3);
+  hints = S.phone("p1", "hint"); assert.strictEqual(hints[hints.length - 1].v, 1, "in de bundel zie je het koude licht");
+  S.step(CFG.fixS);
+  assert.strictEqual(S.g.roomOf(S.p("p1")), "toren", "open op de fout = Lee kiest");
+});
+
+test("nooit het luikje geopend: na openNudgeMs vraagt Lee het één keer", () => {
+  const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
+  S.aim("p1", "gang", 0.5, 0.5); S.step(CFG.openNudgeMs / 1000 + 0.2);
+  assert.ok(S.says("p1").includes(TEXT.say.lantaarn));
+  S.step(CFG.openNudgeMs / 1000 + 0.2);
+  assert.strictEqual(S.says("p1").filter((t) => t === TEXT.say.lantaarn).length, 1, "maar één keer");
+  const S2 = sim(); S2.g.join("p1"); S2.g.start("p1"); S2.step();
+  S2.aim("p1", "gang", 0.5, 0.5, { hold: true }); S2.step(0.2); S2.aim("p1", "gang", 0.5, 0.5); S2.step(CFG.openNudgeMs / 1000 + 0.2);
+  assert.ok(!S2.says("p1").includes(TEXT.say.lantaarn), "wie al opende, krijgt geen vraag");
+});
+
+test("de sleutel is verstopt: tikken helpt pas als je hem in je bundel zag glinsteren", () => {
+  const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
+  S.at("p1", "slaapzaal", ROOMS.slaapzaal.sleutel); S.step(); S.tap("p1");
+  assert.ok(!S.p("p1").hasKey, "enkel met de gloed op de sleutel tikken: niets");
+  seeKey(S, "p1"); S.tap("p1"); assert.ok(S.p("p1").hasKey, "gezien in de bundel, dan tikken: genomen");
+  const S2 = sim(); S2.g.join("p1"); S2.g.start("p1"); S2.step();
+  seeKey(S2, "p1"); S2.step(CFG.keySeenMs / 1000 + 0.5); S2.tap("p1");
+  assert.ok(!S2.p("p1").hasKey, "te lang geleden gezien: opnieuw met de bundel zoeken");
 });
 
 test("de sleutel: wie hem neemt, laat het bed even leeg; wie nog zoekt, ziet hem snel terug", () => {
   const S = sim(); for (const id of ["p1", "p2"]) { S.g.join(id); S.g.start(id); } S.step();
-  S.at("p1", "slaapzaal", ROOMS.slaapzaal.sleutel); S.tap("p1"); assert.ok(S.p("p1").hasKey);
-  S.at("p2", "slaapzaal", ROOMS.slaapzaal.sleutel); S.tap("p2"); assert.ok(!S.p("p2").hasKey, "even weg");
+  seeKey(S, "p1"); S.tap("p1"); assert.ok(S.p("p1").hasKey);
+  seeKey(S, "p2"); S.tap("p2"); assert.ok(!S.p("p2").hasKey, "even weg");
   S.step(CFG.sharedFixMs / 1000 + 0.1);
-  S.tap("p2"); assert.ok(S.p("p2").hasKey, "hangt er weer voor p2");
+  seeKey(S, "p2"); S.tap("p2"); assert.ok(S.p("p2").hasKey, "hangt er weer voor p2");
 });
 
 test("donker: een kamer die Lee vergeet, zakt snel terug in het donker", () => {
@@ -307,19 +351,12 @@ test("Lee vergeet: een herstelde herinnering blijft niet eeuwig juist", () => {
   assert.ok(!S.g.isFixed("gang"));
 });
 
-test("te snel bewegen dooft je kaars; aansteken aan de godslamp, een brandende kaars of een andere vlam", () => {
-  const S = sim(); for (const id of ["p1", "p2"]) { S.g.join(id); S.g.start(id); } S.step();
-  const snuff = (id) => { S.aim(id, "gang", 0.5, 0.8, { speed: 5 }); S.step(0.4); S.aim(id, "gang", 0.5, 0.8); S.step(); };
-  snuff("p1"); assert.strictEqual(S.p("p1").lit, false);
-  assert.strictEqual(S.lastSt("p1").task, TEXT.task.relight);
-  S.at("p1", "gang", ROOMS.gang.wrong, { hold: true }); S.step(CFG.fixS + 0.2);
-  assert.strictEqual(S.g.roomOf(S.p("p1")), "gang", "met een gedoofde kaars herstel je niets");
-  S.aim("p1", "gang", 0.9, 0.9); S.tap("p1"); assert.strictEqual(S.p("p1").lit, false, "in het donker tikken helpt niet");
-  S.at("p1", "gang", ROOMS.gang.godslamp); S.tap("p1"); assert.strictEqual(S.p("p1").lit, true, "godslamp");
-  fix(S, "p2"); // gang hersteld: de wandkaarsen branden
-  snuff("p1"); S.at("p1", "gang", ROOMS.gang.candles[0]); S.tap("p1"); assert.strictEqual(S.p("p1").lit, true, "brandende wandkaars");
-  snuff("p1"); S.aim("p1", "toren", 0.5, 0.5, { x: 0.4, y: 0.4 }); S.aim("p2", "toren", 0.5, 0.5, { x: 0.41, y: 0.4 }); S.tap("p1");
-  assert.strictEqual(S.p("p1").lit, true, "vlam van een andere speler");
+test("je kaars dooft nooit: snel bewegen mag, er is niets om opnieuw aan te steken", () => {
+  const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
+  S.aim("p1", "gang", 0.5, 0.8, { speed: 8 }); S.step(2);
+  assert.ok(S.p("p1").lit, "na snel zwaaien brandt je kaars nog");
+  assert.strictEqual(S.lastSt("p1").task, "", "geen uitleg over aansteken");
+  assert.ok(!("relight" in TEXT.task) && !("snuffSpeed" in CFG), "aansteken en doven bestaan niet meer");
 });
 
 test("vastlopen: de fout wordt duidelijker, en pas op niveau 3 staat er uitleg op de gsm", () => {
@@ -372,6 +409,16 @@ test("ofwel op de muur, ofwel in de zaal: vergeet Lee de kamer, dan gaat het ech
   assert.ok(!(S.g.world.fx.tl > S.g.now()), "Lee vergeet na fixedShowMs: tl uit");
 });
 
+test("admin panel: testFix toont een kamer hersteld en zet het echte voorwerp aan, zonder speler", () => {
+  const S = sim(); S.step();
+  assert.ok(S.g.testFix("kapel"), "kapel hersteld");
+  assert.ok(S.g.isFixed("kapel") && S.g.world.fx.spot > S.g.now(), "kapel juist, spot aan");
+  assert.strictEqual(S.g.world.panes.length, 0, "geen stukje glasraam (geen bezoeker)");
+  assert.ok(!S.g.testFix("bestaat-niet"), "onbekende kamer: niets");
+  S.step(CFG.fixedShowMs / 1000 + 0.1);
+  assert.ok(!S.g.isFixed("kapel") && !(S.g.world.fx.spot > S.g.now()), "daarna vergeet Lee weer: spot uit");
+});
+
 test("na de kortsluiting blijft alles van vandaag uit, ook al keren de herinneringen terug", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
   playAll(S, "p1");
@@ -388,6 +435,17 @@ test("rust: niemand meer in het spel → Lee slaapt", () => {
   const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step(); S.g.leave("p1");
   S.step(CFG.restAfterMs / 1000 + 0.2);
   assert.ok(S.g.world.resting && S.kinds("rest").length === 1);
+});
+
+test("na het einde: wie klaar is houdt Lee niet wakker, en opnieuw aansteken begint een nieuwe run", () => {
+  const S = sim(); S.g.join("p1"); S.g.start("p1"); S.step();
+  playAll(S, "p1"); S.step(1);
+  assert.ok(S.p("p1").done && S.p("p1").active, "klaar, gsm nog verbonden");
+  S.step(CFG.restAfterMs / 1000 + 0.5);
+  assert.ok(S.g.world.resting, "Lee valt in slaap, ook al staat de gsm nog op het eindscherm");
+  S.g.start("p1"); S.step();
+  assert.ok(!S.p("p1").done && S.p("p1").started && S.g.roomOf(S.p("p1")) === "gang", "opnieuw de kaars aansteken: terug in de gang");
+  assert.ok(!S.g.world.resting, "Lee wordt weer wakker");
 });
 
 test("snapshot/restore: projectie herladen houdt de voortgang", () => {

@@ -296,6 +296,11 @@ class Tracker:
             elif t == "calibmarks" and self.sc is not None:
                 self.sc["marks"] = m.get("marks") or []
                 self.sc.setdefault("t_marks", time.time())
+            elif t == "recalib":
+                # het admin panel vraagt opnieuw te kalibreren op de markers van de projectie (zoals toets S)
+                if self.sc is None:
+                    self.sc_attempts = 0
+                    self.start_screen_calib()
             elif t == "leave":
                 self.phones.pop(m.get("id"), None)
                 self.links.remove_phone(m.get("id"))

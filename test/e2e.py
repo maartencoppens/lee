@@ -128,12 +128,12 @@ def run(browser):
     pid = wait_for(lambda: phone.evaluate("myId"), "gsm krijgt id")
     wait_for(lambda: display.evaluate(f"(LEE.game().players.get('{pid}')||{{}}).started"), "verhaal gestart op de projectie")
     wait_for(lambda: "Mijn gang" in phone.evaluate("document.getElementById(\'diary\').textContent"), "Lee twijfelt over de gang")
-    ok(phone.is_visible("#say") and not phone.is_visible("#diary"), "één regel tekst onder de vlam (geen kader meer)")
-    ok(phone.is_visible("#thumb") and "duim" in phone.inner_text("#thumb"), "duimafdruk toont hoe je vasthoudt")
+    ok(not phone.is_visible("#say") and not phone.is_visible("#task") and not phone.is_visible("#roomName"), "tijdens het spelen geen tekst op de gsm")
+    ok(phone.is_visible("#thumb .print"), "een duim doet voor hoe je de lantaarn openschuift (zonder tekst)")
+    phone.screenshot(path=str(SHOTS / "03b-gsm-lantaarn.png"))
     ok(len(phone.locator("#rooms i").all()) == 5 and phone.locator("#rooms i.now").count() == 1, "vijf vlammetjes bovenaan, de eerste pulseert")
     ok(phone.inner_text("#task").strip() == "", "geen letterlijke uitleg zolang je niet vastzit")
     ok(phone.inner_text("#roomName").strip().lower() == "kloostergang", "gsm toont de kamer: Kloostergang")
-    ok("Help me" in phone.inner_text("#say"), "Lee vraagt om hulp")
     ok(display.evaluate("LEE.game().world.resting") is False, "Lee wordt wakker")
     import urllib.request
     voices = json.loads(urllib.request.urlopen(BASE + "/voices.json", timeout=3).read())
@@ -145,6 +145,9 @@ def run(browser):
     ok(True, "de projectie speelt de intro als iemand zijn kaars aansteekt")
     wait_for(lambda: display.evaluate("roomVo.currentTime > 0.2 && !roomVo.paused"), "intro loopt echt", timeout=4)
     ok(True, "de intro loopt echt af (audio-element speelt)")
+    ok(display.evaluate(f"(() => {{ const c = window.LEE.captions.get('{pid}'); return !(c && c.cur); }})()"), "zolang de intro klinkt, wacht de ondertitel")
+    wait_for(lambda: display.evaluate(f"(() => {{ const c = window.LEE.captions.get('{pid}'); return !!(c && c.cur && c.cur.text); }})()"), "Lee spreekt op de muur (na de intro)", timeout=20)
+    ok(True, "na de intro staat Lee's zin klein op de muur, boven de scherf van de speler")
     phone.screenshot(path=str(SHOTS / "03-gsm-gang.png"))
 
     R = display.evaluate("LeeGame.ROOMS")
@@ -169,9 +172,15 @@ def run(browser):
         page.mouse.down(); page.wait_for_timeout(80); page.mouse.up(); page.wait_for_timeout(250)
 
     def hold(page, on):
+        """Luikje van de lantaarn openschuiven (duim omlaag) en open houden; on=False laat los (het veert dicht)."""
         box = page.locator("#flameArea").bounding_box()
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        (page.mouse.down if on else page.mouse.up)()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.35
+        if on:
+            page.mouse.move(x, y); page.mouse.down()
+            for k in range(1, 6):
+                page.mouse.move(x, y + k * 18); page.wait_for_timeout(15)
+        else:
+            page.mouse.up()
 
     def gp(id_, expr):
         return display.evaluate(f"(() => {{ const p = LEE.game().players.get('{id_}'); return {expr}; }})()")
@@ -199,8 +208,13 @@ def run(browser):
     far = phone.evaluate("game.hint")
     at(phone, "gang", R["gang"]["wrong"])
     phone.wait_for_timeout(300)
+    ok(phone.evaluate("game.hint") == 0, "gang: met het luikje dicht zie je de koude vonk nog niet")
+    ok(display.evaluate(f"LEE.game().players.get('{pid}').hint") > 0.9, "gang: de zoem (geluid) is het luidst vlak bij de fout")
+    hold(phone, True); phone.wait_for_timeout(400)
     near = phone.evaluate("game.hint")
-    ok(near > far + 0.3, f"gang: je vlam voelt het koude licht ({far} → {near})")
+    display.screenshot(path=str(SHOTS / "04b-muur-gang-bundel.png"))
+    hold(phone, False); phone.wait_for_timeout(1500)
+    ok(near > far + 0.3, f"gang: luikje open op de fout: je vlam sputtert koud ({far} → {near})")
     display.screenshot(path=str(SHOTS / "04-muur-gang-fout.png"))
     tap(phone)
     phone.wait_for_timeout(500)
@@ -214,7 +228,7 @@ def run(browser):
     wait_for(lambda: fx_on("tl"), "tl naar fx-brug")
     ok(True, "fx-brug kreeg 'tl aan': de echte tl-buis gaat aan")
     ok("Kaarsen" in phone.inner_text("#say"), "Lee: zo was het")
-    ok(phone.evaluate("document.getElementById('thumb').classList.contains('gone')"), "duimafdruk verdwenen na de eerste keer vasthouden")
+    ok(phone.evaluate("document.getElementById('thumb').classList.contains('gone')"), "uitleg verdwenen na de eerste keer het luikje open")
     ok(phone.locator("#rooms i.done").count() == 1, "gsm: één vlammetje brandt (gang hersteld)")
     wait_for(lambda: "luidde de klok" in phone.inner_text("#say"), "na de reactie komt Lee's twijfel over de toren terug", timeout=7)
     ok(True, "na ±4,5 s vervangt de twijfel over de volgende kamer Lee's reactie")
@@ -244,16 +258,11 @@ def run(browser):
     wait_for(lambda: not display.evaluate("LEE.game().isFixed('gang')"), "de fout glipt terug voor gsm2", timeout=4)
     ok(True, "Lee vergeet weer: wie binnenkomt, vindt de fout opnieuw")
     aim(phone2, "gang", 0.5, 0.6)
-    for i in range(24):  # te snel heen en weer zwaaien
+    for i in range(24):  # snel heen en weer zwaaien: je kaars dooft nooit
         phone2.evaluate(f"pos.x = {0.9 if i % 2 else -0.9}")
         phone2.wait_for_timeout(40)
-    wait_for(lambda: gp(pid2, "p.lit") is False, "kaars dooft")
-    wait_for(lambda: "Je kaars is uit" in phone2.inner_text("#task"), "gsm2 ziet dat de kaars uit is")
-    ok(True, "te snel bewegen dooft de kaars, gsm toont hoe je ze weer aansteekt")
-    phone2.screenshot(path=str(SHOTS / "08-gsm-kaars-uit.png"))
-    at(phone2, "gang", R["gang"]["godslamp"]); tap(phone2)
-    wait_for(lambda: gp(pid2, "p.lit") is True, "weer aan")
-    ok(True, "kaars opnieuw aangestoken aan de godslamp")
+    phone2.wait_for_timeout(300)
+    ok(gp(pid2, "p.lit") is True, "snel zwaaien: je kaars brandt nog")
 
     # ---------- gsm in straal-modus (echte hoeken i.p.v. touchpad), als nep-gsm via websocket ----------
     bot = browser.new_context().new_page(); watch(bot, "straal-gsm")
@@ -310,14 +319,18 @@ def run(browser):
         wait_for(lambda: phone.evaluate("vo.src.includes('op-slot') && vo.currentTime > 0.1"), "op-slot speelt", timeout=4)
         ok(True, "gsm speelt het ingesproken 'op slot'")
     at(phone, "slaapzaal", R["slaapzaal"]["sleutel"])
+    phone.wait_for_timeout(300); tap(phone); phone.wait_for_timeout(300)
+    ok(gp(pid, "p.hasKey") is False, "de sleutel is verstopt: met de gloed erop tikken neemt hem niet")
+    hold(phone, True); phone.wait_for_timeout(400)
     display.screenshot(path=str(SHOTS / "10b-muur-sleutel-in-de-slaapzaal.png"))
+    hold(phone, False); phone.wait_for_timeout(150)
     tap(phone)
     wait_for(lambda: phone.evaluate("document.getElementById('keyIcon').classList.contains('on')"), "sleutel op de gsm")
     ok(gp(pid, "p.hasKey") is True, "terug naar de slaapzaal: tikken op de sleutel neemt hem van het bed, hij zit nu op je gsm")
     phone.wait_for_timeout(900)
     phone.screenshot(path=str(SHOTS / "10c-gsm-sleutel.png"))
     wait_for(lambda: phone.evaluate("document.body.classList.contains('keymode')"), "gsm wordt de sleutel")
-    ok("sleutel" in phone.inner_text("#thumb"), "aan de poort met de sleutel: je gsm wordt de sleutel (houd je duim op de sleutel)")
+    ok(phone.evaluate("document.body.classList.contains('keymode')"), "aan de poort met de sleutel: je gsm wordt de sleutel (omlaag schuiven draait hem)")
     ok(display.evaluate("anim.keySignA") > 0.3, "naast de poort: een teken dat je hier een sleutel gebruikt")
     phone.screenshot(path=str(SHOTS / "10e-gsm-sleutel-gebruiken.png"))
     at(phone, "poort", R["poort"]["slot"])
@@ -367,6 +380,9 @@ def run(browser):
     phone.wait_for_timeout(4500)
     phone.screenshot(path=str(SHOTS / "17-gsm-einde.png"))
     ok("Neem het mee." in phone.inner_text("#end"), "eindscherm met de slottekst")
+    display.wait_for_timeout(2500)
+    if display.evaluate("!!(ac && ac.state === 'running')"):
+        ok(display.evaluate("choir.gain.value") < 0.05, f"na het einde zwijgt het koor (geen gezoem meer): {display.evaluate('choir.gain.value'):.3f}")
     ok(not phone.evaluate("document.body.classList.contains('blackout')"), "eindscherm is niet meer zwart")
 
     # ---------- herladen van de projectie midden in het spel ----------

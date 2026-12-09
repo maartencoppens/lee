@@ -3,7 +3,7 @@
 #   1. houdt de laptop wakker zolang Lee draait (caffeinate)
 #   2. start de server lokaal, als LEE_URL naar deze laptop wijst (bij Render draait die al online)
 #   3. wacht tot de server antwoordt (Render kan na een pauze even nodig hebben)
-#   4. start de fx-brug (echte voorwerpen) en de camera-tracker zonder venster; die kalibreert zichzelf
+#   4. start de fx-brug (echte voorwerpen) en de camera-tracker met cameravenster; die kalibreert zichzelf
 #      op de projectie (die toont daarvoor even vier markers)
 #   5. opent de projectie in Chrome in kiosk-modus: volledig scherm, geen balken, geluid meteen aan
 # Chrome sluiten (Cmd+Q) stopt alles. Logs staan in logs/.
@@ -15,6 +15,7 @@ cd "$(dirname "$0")"
 LEE_URL="${LEE_URL:-http://localhost:3000}"  # waar de server draait (lokaal of bv. https://lee.jouwdomein.be op Render)
 LOCAL_SERVER="${LOCAL_SERVER:-auto}"         # auto = enkel als LEE_URL localhost is; 1 = altijd; 0 = nooit
 TRACKER="${TRACKER:-1}"                       # 0 = zonder camera-tracker (de projectie gebruikt dan ROOM.defaultPos)
+TRACKER_WINDOW="${TRACKER_WINDOW:-1}"         # 1 = met cameravenster (zien wat de camera ziet; toetsen S/K/C werken); 0 = zonder
 CAMERA="${CAMERA:-0}"                         # camera-index voor de tracker
 AUTO_CALIB="${AUTO_CALIB:-1}"                 # 1 = bij elke start kalibreren op het scherm (markers op de projectie)
 CAM_HEIGHT="${CAM_HEIGHT:-}"                  # hoogte van de camera in meter (optioneel, maakt het nauwkeuriger)
@@ -51,8 +52,9 @@ fi
 
 if [ "$TRACKER" = 1 ]; then
   if [ -x tracker-yolo/.venv/bin/python ]; then
-    echo "Camera-tracker starten (camera $CAMERA, zonder venster)…"
-    TARGS=(--no-window --camera "$CAMERA" --server "$WS_URL")
+    TARGS=(--camera "$CAMERA" --server "$WS_URL")
+    if [ "$TRACKER_WINDOW" = 1 ]; then echo "Camera-tracker starten (camera $CAMERA, met venster)…"
+    else echo "Camera-tracker starten (camera $CAMERA, zonder venster)…"; TARGS+=(--no-window); fi
     [ "$AUTO_CALIB" = 1 ] && TARGS+=(--auto-calib)
     [ -n "$CAM_HEIGHT" ] && TARGS+=(--cam-height "$CAM_HEIGHT")
     [ -n "$FOV" ] && TARGS+=(--fov "$FOV")

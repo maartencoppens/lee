@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/relay-test.js && node test/ray-test.js && node test/game-test.js && node test/fx-bridge-test.js",
+    "test": "node test/relay-test.js && node test/admin-pin-test.js && node test/ray-test.js && node test/game-test.js && node test/fx-bridge-test.js",
     "e2e": "python3 test/e2e.py",
     "fx": "node tools/fx-bridge.js"
   },

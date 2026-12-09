@@ -156,6 +156,32 @@ function client(url) {
   const nxt = await display.next((m) => m.t === "p" || m.t === "evil");
   assert.strictEqual(nxt.t, "p", "enkel gekende types doorgestuurd");
 
+  // admin panel (zonder ADMIN_PIN: enkel vanaf localhost, zoals deze test)
+  display.sendJ({ t: "status", players: [] }); // geen admin open: de server stuurt niets door
+  const adm = await client(url);
+  adm.sendJ({ t: "hello", role: "admin" });
+  const aok = await adm.next((m) => m.t === "adminok");
+  assert.strictEqual(aok.srv.displays, 1, "admin krijgt serverinfo");
+  assert.strictEqual((await display.next((m) => m.t === "admins" && m.n === 1)).n, 1, "projectie weet dat er een admin is");
+  display.sendJ({ t: "status", players: [{ id: wa.id }] });
+  const sta = await adm.next((m) => m.t === "status");
+  assert.ok(sta.srv && sta.players.length === 1, "status van projectie naar admin, met serverinfo");
+  adm.sendJ({ t: "admin", cmd: "fx", name: "tl", on: true });
+  assert.deepStrictEqual(await display.next((m) => m.t === "admin"), { t: "admin", cmd: "fx", name: "tl", on: true }, "admin-commando naar projectie");
+  a2.sendJ({ t: "admin", cmd: "reset" }); // een gsm mag geen admin-commando's sturen
+  a2.sendJ({ t: "status", players: [] }); // en geen status
+  adm.sendJ({ t: "admin", cmd: "recalib" });
+  assert.strictEqual((await tr.next((m) => m.t === "recalib")).t, "recalib", "herkalibreren naar de tracker");
+  adm.sendJ({ t: "admin", cmd: "debug", on: true });
+  assert.strictEqual((await display.next((m) => m.t === "admin")).cmd, "debug", "gsm kon niets via admin sturen");
+  // speler verwijderen: gsm krijgt kicked, projectie en tracker leave
+  adm.sendJ({ t: "admin", cmd: "kick", id: wa.id });
+  await a2.next((m) => m.t === "kicked");
+  await display.next((m) => m.t === "leave" && m.id === wa.id);
+  await tr.next((m) => m.t === "leave" && m.id === wa.id);
+  adm.close();
+  assert.strictEqual((await display.next((m) => m.t === "admins")).n, 0, "admin weg: projectie stopt met status");
+
   console.log("✓ alle relay-tests geslaagd");
   for (const ws of [display, a, a2, c, tr, fxc]) ws.close();
   server.close();

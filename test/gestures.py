@@ -54,7 +54,7 @@ def main():
                 touch("touchMove", [(1, cx + k * 8, cy + k * 12)]); time.sleep(0.03)
             time.sleep(0.3)
             ok(p.evaluate("holding"), "slepen over de vlam: blijft vasthouden")
-            ok(disp_hold(), "projectie ziet het vasthouden (h:1)")
+            ok(disp_hold(), "omlaag geschoven: het luikje is open, de projectie ziet het (h:1)")
             ok(p.evaluate("window.scrollY") == 0 and p.evaluate("document.querySelector('#play').scrollTop") == 0, "slepen over de vlam scrolt de pagina niet")
 
             # 2. tweede vinger erbij en weer weg: blijft vasthouden
@@ -86,7 +86,7 @@ def main():
                 return r; }""")
             time.sleep(0.5)  # vorige aanraking moet ver genoeg terug liggen
             dbl = p.evaluate("""() => {
-                const el = document.getElementById('task'), mk = () => { const t = new Touch({identifier: 5, target: el, clientX: 50, clientY: 50});
+                const el = document.getElementById('recal'), mk = () => { const t = new Touch({identifier: 5, target: el, clientX: 50, clientY: 50});
                   return new TouchEvent('touchend', {bubbles:true, cancelable:true, changedTouches:[t]}); };
                 const a = mk(); el.dispatchEvent(a);
                 const b = mk(); el.dispatchEvent(b);
@@ -113,7 +113,8 @@ def main():
             ok(p.evaluate("getComputedStyle(document.body).position") == "fixed", "tijdens het spelen staat de pagina vast")
             ok(p.evaluate("getComputedStyle(document.getElementById('flameArea')).touchAction") == "none", "vlam: touch-action none")
             ok(p.evaluate("getComputedStyle(document.documentElement).touchAction") == "manipulation", "hele pagina: geen dubbeltik-zoom")
-            ok(p.evaluate("getComputedStyle(document.getElementById('task')).touchAction") == "manipulation", "ook op tekst en knoppen: touch-action manipulation")
+            ok(p.evaluate("getComputedStyle(document.getElementById('task')).touchAction") == "none", "tekst op het speelscherm hoort bij het luikje: touch-action none (omlaag schuiven scrolt niet)")
+            ok(p.evaluate("getComputedStyle(document.getElementById('recal')).touchAction") == "manipulation", "knoppen blijven gewone knoppen: touch-action manipulation")
             # het debugpaneel blijft wel bereikbaar door te scrollen
             p.evaluate("document.getElementById('dbgBox').open = true")
             time.sleep(0.2)
@@ -130,8 +131,12 @@ def main():
             p.evaluate(f"pos.x = {t['x']}; pos.y = {t['y']}"); time.sleep(0.6)
             box = p.locator("#flameArea").bounding_box()
             hold_s = d.evaluate("LEE.game().cfg.fixS") + 0.5
-            touch("touchStart", [(1, box["x"] + 50, box["y"] + 50)]); time.sleep(hold_s); touch("touchEnd", []); time.sleep(0.5)
-            ok(d.evaluate(f"LEE.game().roomOf(LEE.game().players.get('{pid}'))") == "toren", "vinger op de vlam houden herstelt de fout in de gang")
+            touch("touchStart", [(1, box["x"] + 50, box["y"] + 50)]); time.sleep(0.4)
+            ok(not d.evaluate(f"LEE.game().players.get('{pid}').beamOpen"), "enkel aanraken: het luikje blijft dicht")
+            for k in range(1, 6):
+                touch("touchMove", [(1, box["x"] + 50, box["y"] + 50 + k * 18)]); time.sleep(0.03)
+            time.sleep(hold_s); touch("touchEnd", []); time.sleep(0.5)
+            ok(d.evaluate(f"LEE.game().roomOf(LEE.game().players.get('{pid}'))") == "toren", "luikje omlaag schuiven en open houden op de fout herstelt de gang")
 
             # 7. app-browser (Google-app op iPhone): melding op het startscherm
             gctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True,

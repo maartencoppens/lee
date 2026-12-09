@@ -6,9 +6,13 @@
 //   en (YOLO-tracker) {t:"people", list:[{tid, x, z, id|null}]} met alle personen in beeld
 // - de projectie stuurt fysieke effecten {t:"fx", name, on} (tl, bel, nachtlamp, spot, lamp) door naar een fx-brug (role "fx"),
 //   bv. tools/fx-bridge.js die een slimme stekker of Arduino aanstuurt
+// - het admin panel (role "admin", /admin) ziet de status van de projectie en stuurt commando's {t:"admin", cmd, ...}
+//   door naar de projectie(s); kick en recalib regelt de server zelf. Toegang: pincode ADMIN_PIN (env); zonder pincode
+//   enkel vanaf deze laptop (localhost)
 // Starten: npm install && npm start   (poort via PORT, max spelers via MAX_PLAYERS)
 
 const http = require("http");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { WebSocketServer } = require("ws");
@@ -17,6 +21,8 @@ const QRCode = require("qrcode");
 const PORT = Number(process.env.PORT || 3000);
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS || 6);
 const PUBLIC = path.join(__dirname, "public");
+const ADMIN_PIN = String(process.env.ADMIN_PIN || "");
+const STARTED = Date.now();
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -51,6 +57,7 @@ const server = http.createServer((req, res) => {
   if (url === "/") url = "/index.html";
   if (url === "/display") url = "/display.html";
   if (url === "/tracker") url = "/tracker.html";
+  if (url === "/admin") url = "/admin.html";
   if (url === "/qr.svg") {
     // QR-code van de gsm-url, server-side gemaakt (geen CDN nodig op de expo)
     const text = new URL(req.url, "http://x").searchParams.get("text") || "";
@@ -111,6 +118,7 @@ const HUES = [0, 120, 225, 55, 180, 300, 28, 265];
 const displays = new Set();
 const trackers = new Set();
 const fxClients = new Set();
+const admins = new Set();
 const players = new Map(); // id -> { ws, color, hue }
 let nextId = 1;
 
@@ -134,6 +142,37 @@ function toFx(msg) {
   const s = JSON.stringify(msg);
   for (const f of fxClients) if (f.readyState === 1) f.send(s);
 }
+function toAdmins(msg) {
+  const s = JSON.stringify(msg);
+  for (const a of admins) if (a.readyState === 1 && a.bufferedAmount < 64 * 1024) a.send(s);
+}
+// de projectie stuurt enkel status als er een admin panel openstaat
+function tellDisplaysAdmins() { toDisplays({ t: "admins", n: admins.size }); }
+function serverInfo() {
+  return { players: activeCount(), max: MAX_PLAYERS, displays: displays.size, fx: fxClients.size, trackers: trackers.size,
+    admins: admins.size, uptime: Math.round((Date.now() - STARTED) / 1000) };
+}
+
+// ---------- toegang tot het admin panel ----------
+// Met ADMIN_PIN: wie de juiste pincode geeft. Zonder: enkel vanaf deze laptop (localhost), zodat een publieke
+// url (Render) nooit open staat. Te veel foute pogingen vanaf één adres = even geblokkeerd.
+const pinFails = new Map(); // ip -> { n, until }
+function isLocal(ip) { return ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1"; }
+function samePin(a, b) {
+  const x = crypto.createHash("sha256").update(String(a)).digest(), y = crypto.createHash("sha256").update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y);
+}
+function adminCheck(ip, pin) {
+  const f = pinFails.get(ip);
+  if (f && f.until > Date.now()) return "geblokkeerd";
+  if (!ADMIN_PIN) return isLocal(ip) ? "" : "geen-pin";
+  if (!pin) return "pin-nodig"; // de pagina vraagt nog om een pincode (telt niet als foute poging)
+  if (samePin(pin || "", ADMIN_PIN)) { pinFails.delete(ip); return ""; }
+  const n = (f && f.until <= Date.now() && f.n >= 5 ? 0 : f ? f.n : 0) + 1;
+  pinFails.set(ip, { n, until: n >= 5 ? Date.now() + 5 * 60 * 1000 : 0 });
+  return "fout";
+}
+
 function activeCount() {
   let n = 0;
   for (const p of players.values()) if (p.ws) n++;
@@ -152,8 +191,9 @@ function activePlayers() {
   return [...players.entries()].filter(([, p]) => p.ws).map(([id, p]) => ({ id, color: p.color, hue: p.hue }));
 }
 
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
   ws.role = null;
+  ws.ip = (req && req.socket && req.socket.remoteAddress) || "";
   ws.isAlive = true;
   ws.on("pong", () => (ws.isAlive = true));
 
@@ -173,6 +213,7 @@ wss.on("connection", (ws) => {
         ws.role = "display";
         displays.add(ws);
         send(ws, { t: "state", players: activePlayers(), max: MAX_PLAYERS });
+        send(ws, { t: "admins", n: admins.size });
         console.log(`[display] verbonden (${displays.size} actief)`);
         return;
       }
@@ -181,6 +222,17 @@ wss.on("connection", (ws) => {
         trackers.add(ws);
         send(ws, { t: "state", players: activePlayers(), max: MAX_PLAYERS });
         console.log(`[tracker] verbonden (${trackers.size} actief)`);
+        return;
+      }
+
+      if (msg.role === "admin") {
+        const why = adminCheck(ws.ip, msg.pin);
+        if (why) { send(ws, { t: "denied", why, pin: !!ADMIN_PIN }); return; }
+        ws.role = "admin";
+        admins.add(ws);
+        send(ws, { t: "adminok", srv: serverInfo() });
+        tellDisplaysAdmins();
+        console.log(`[admin] verbonden (${admins.size} actief)`);
         return;
       }
 
@@ -256,6 +308,32 @@ wss.on("connection", (ws) => {
       return;
     }
 
+    if (ws.role === "admin") {
+      if (msg.t !== "admin" || typeof msg.cmd !== "string") return;
+      // een speler verwijderen: verbinding sluiten en vergeten (een spookspeler maakt zo een plaats vrij)
+      if (msg.cmd === "kick" && typeof msg.id === "string") {
+        const p = players.get(msg.id);
+        if (p) {
+          const old = p.ws; players.delete(msg.id);
+          if (old) { old.playerId = null; send(old, { t: "kicked" }); try { old.close(); } catch {} }
+          toDisplays({ t: "leave", id: msg.id }); toTrackers({ t: "leave", id: msg.id });
+          console.log(`[admin] ${msg.id} verwijderd`);
+        }
+        return;
+      }
+      // de camera-tracker opnieuw laten kalibreren op de markers van de projectie
+      if (msg.cmd === "recalib") { toTrackers({ t: "recalib" }); return; }
+      const { t: _t, ...rest } = msg;
+      toDisplays({ t: "admin", ...rest });
+      return;
+    }
+
+    // status van de projectie naar het admin panel (met wat de server zelf weet)
+    if (ws.role === "display" && msg.t === "status") {
+      if (admins.size) toAdmins({ ...msg, srv: serverInfo() });
+      return;
+    }
+
     if (ws.role === "display" && typeof msg.to === "string") {
       const p = players.get(msg.to);
       if (p) send(p.ws, msg);
@@ -283,11 +361,16 @@ wss.on("connection", (ws) => {
       fxClients.delete(ws);
       console.log(`[fx] weg (${fxClients.size} actief)`);
     }
+    if (ws.role === "admin") {
+      admins.delete(ws);
+      tellDisplaysAdmins();
+      console.log(`[admin] weg (${admins.size} actief)`);
+    }
     if (ws.role === "tracker") {
       trackers.delete(ws);
       console.log(`[tracker] weg (${trackers.size} actief)`);
     }
-    if (ws.role === "phone") {
+    if (ws.role === "phone" && ws.playerId) {
       const p = players.get(ws.playerId);
       if (p && p.ws === ws) {
         p.ws = null;
@@ -315,6 +398,7 @@ server.listen(PORT, () => {
   console.log(`Lee-techtest draait op http://localhost:${PORT}`);
   console.log(`  projectie: http://localhost:${PORT}/display`);
   console.log(`  tracker:   http://localhost:${PORT}/tracker  (laptop met webcam achter de bezoekers)`);
+  console.log(`  admin:     http://localhost:${PORT}/admin  (${ADMIN_PIN ? "met pincode" : "zonder ADMIN_PIN: enkel vanaf deze laptop"})`);
   console.log(`  gsm:       open de https-url van je tunnel op je gsm (zie README)`);
   console.log(`  max spelers: ${MAX_PLAYERS}`);
 });

@@ -20,7 +20,11 @@ Lee, het gebouw, haalt de tijden door elkaar: in haar herinneringen aan het kloo
 
 De eerste twee fouten zijn groot en duidelijk (de regel leren), daarna worden ze **steeds kleiner en subtieler**.
 
-**Eén taal voor de kaars:** bewegen = **zoeken** in het donker (je ziet enkel wat in het licht van je kaars valt), vasthouden en stilhouden = Lee iets **laten zien** (`CFG.fixS`, 2 s), tikken = iets **nemen** (de sleutel).
+**Geen tekst op de gsm (9/12).** Tijdens het spelen toont de gsm enkel de lantaarn, de vijf vlammetjes en een klein vizier om opnieuw te richten. Wat Lee zegt (haar twijfel bij elke stap, haar reactie, een foute gok, de hulp) staat als **ondertitel op de muur, boven de scherf** waar die speler bezig is, met een vlammetje in de kleur van de speler (`drawCaptions` in `display.html`). Haar stem speelt nog op de gsm.
+
+**De slaapzaal (beeld 9/12).** De fout is een lampje van nu met koud licht op het nachtkastje bij het eerste bed links; hersteld staat daar een kaars. **De sleutel is verstopt.** Hij is geschilderd (`public/shards/sleutel.png`) en hangt aan de stoel vooraan links, in de schaduw. In de gloed zie je hem amper; in de bundel glinstert hij. Nemen (tikken) kan pas als je hem in je bundel zag (`keySeenMs`, 4 s).
+
+**De dievenlantaarn (9/12).** Je gsm is een lantaarn met een kaars erin en een luikje voor de lens (zoals de lantaarn van een poortwachter). **Luikje dicht** = een **brede, zwakke gloed** (`CFG.slitScale` × `lightR`): je vindt je weg in de herinnering, maar alles kleurt amber, ook het koude licht van een fout (`glowLight`, `glowWarm` in de `CFG` van `display.html`). **Schuif je duim omlaag**, waar ook op het scherm (je kijkt naar de muur, niet naar je gsm), dan gaat het luikje open: een **smalle, felle bundel** (`beamScale`). Enkel daarin zie je de echte kleuren, dus ook het koude wit. Zoeken gaat zo vanzelf: breed scannen met dicht luikje, iets verdachts bekijken met open luikje. Houd de bundel stil op de fout (`CFG.fixS`, 2 s) en Lee kiest. Loslaten = het luikje veert dicht. De onderste 40 px van het scherm doen niets (homebalk); knoppen blijven knoppen. Wie na `openNudgeMs` (10 s) het luikje nog nooit opende, hoort Lee: _Open je lantaarn. Laat me zien._ **Tikken** = iets **nemen** (de sleutel). Eén gebaar voor alles: schuiven = openen, ook aan de poort (de sleutel draait). Je kaars dooft nooit.
 
 **Climax: kortsluiting.** Haal je het lokaal uit de poort, dan staat alles van vandaag tegelijk aan (`vol`). Daarna hapert alles en springen alle scherven heen en weer (`overbelast`), en dan: **klik, alles uit** (`zwart`): echte voorwerpen, projectie en geluid. Enkel de kaars op je gsm brandt nog, groter. Na een paar seconden keren de herinneringen terug in kaarslicht (`terug`): juist, maar **niet heel**. Lee: _Alles wat niet klopte, was van jullie. Ik wilde jullie niet vergeten. … Het is beter. Nog niet juist. Maar beter._ Eindscherm: _Wat van vandaag is, staat nu naast je. Wat van toen is, brandt in je hand. Neem het mee._
 
@@ -36,7 +40,7 @@ Drie fragmenten:
 
 Meer kan altijd: de gsm speelt ook `fixed-<kamer>`, `mis-1..3`, `hint-<stap>`, `lee-<stap>` en `sleutel-gevonden` als die bestanden er zijn.
 
-**Aan de poort met de sleutel** wordt je gsm de sleutel: in plaats van de kaars staat er een grote oude sleutel (_Houd je duim op de sleutel_), die omdraait terwijl je vasthoudt, net als de sleutel in het slot op de muur. Op de muur wordt je vlam dan een sleutel. Zolang iemand aan de dichte poort staat, glimt het slot zwak en hangt onder de poort een teken (sleutelgat + sleutel): grijs zonder sleutel, warm goud als iemand hem bij zich heeft.
+**Aan de poort met de sleutel** wordt je gsm de sleutel: in plaats van de kaars staat er een grote oude sleutel (_Schuif omlaag: de sleutel draait_), die omdraait zolang je omlaag geschoven houdt, net als de sleutel in het slot op de muur. Op de muur wordt je vlam dan een sleutel. Zolang iemand aan de dichte poort staat, glimt het slot zwak en hangt onder de poort een teken (sleutelgat + sleutel): grijs zonder sleutel, warm goud als iemand hem bij zich heeft.
 
 **Spelregels die doorheen het hele verhaal gelden**
 
@@ -45,11 +49,11 @@ Meer kan altijd: de gsm speelt ook `fixed-<kamer>`, `mis-1..3`, `hint-<stap>`, `
 - **De black-out treft iedereen.** Tijdens de overbelasting en de black-out staat het spel van de anderen even stil: hun vlam stottert koud mee en Lee zegt ook bij hen _Te veel… alles tegelijk…_, daarna gaat hun gsm mee op zwart. Er loopt nooit meer dan één climax tegelijk: wie ondertussen aan de poort staat, wacht even.
 - **De sleutel.** Hangt in de slaapzaal (`ROOMS.slaapzaal.sleutel`) en kan altijd genomen worden met een tik, ook als je die kamer nog niet of niet meer speelt. Wie zonder sleutel aan de poort vasthoudt op het slot, hoort het rammelen en Lee zegt _Op slot. De sleutel… die hing ergens anders._ De tweede keer weet ze meer (_…sliep vlak bij het raam. Haar sleutel hing aan haar bed._). Een rammelend slot is geen foute gok.
 - **Samen in één kamer.** Herstelt iemand een kamer terwijl een ander er nog speelt, dan blijft ze maar `sharedFixMs` (2,5 s) juist. Staat de poort open, dan slaat iedereen aan de poort sleutel en slot over. Wie de sleutel neemt, laat de spijker even leeg; wie nog zoekt, ziet hem snel terug.
-- **Te snel bewegen dooft je kaars.** Opnieuw aansteken door te tikken op de **godslamp** (het rode lampje in de gang), een brandende kaars (gang of kapel) of de vlam van een andere speler.
+- **Je kaars dooft nooit.** Snel bewegen mag; de godslamp in de gang is enkel decor.
 - **Zoeken in het donker.** De herinneringen zijn donker: je ziet enkel wat in de lichtcirkel van je kaars valt (`CFG.lightR` per kamer, in scherfbreedte). De fouten geven zelf geen licht. Met meerdere spelers lichten er meerdere cirkels op.
 - **Zoeken met je oren.** Hoe dichter je kaars bij de fout, hoe luider het elektrische gezoem op de projectie (`hintRange`). De gsm speelt geen warm/koud: pas als je licht **precies** op de fout valt, sputtert je vlam koud en trilt je gsm één keer.
 - **Stilhouden.** Lee kijkt enkel mee als je je licht stilhoudt (`stillSpeed`): al vegend met je vinger op het scherm herstel je niets.
-- **Gokken kost iets.** Houd je je licht stil op iets dat er altijd was (`missS`, 1 s), dan zegt Lee _Nee… dat was er altijd._ en flakkert je vlam. Na drie foute gokken in één kamer (`missMax`) dooft je kaars. Eén gok telt pas opnieuw als je eerst loslaat.
+- **Gokken kost iets.** Houd je je licht stil op iets dat er altijd was (`missS`, 1 s), dan zegt Lee _Nee… dat was er altijd._ en flakkert je vlam. Er is geen straf. Eén gok telt pas opnieuw als je eerst loslaat.
 - **Enkel Lee spreekt.** Onder je vlam staat Lee's twijfel (`TEXT.lee`). Die zegt wat ze zich herinnert en wat niet klopt, niet wat je moet doen.
 - **Vastlopen = Lee helpt, laat.** Zonder vooruitgang (`CFG.helpMs`, in de gang sneller): na ±30 s herinnert Lee zich iets preciezer (`TEXT.near`, bv. _Het zoemt… ergens boven mijn hoofd_), na ±60 s licht de fout één keer kort op, en pas na ±90 s staat er een letterlijke uitleg op de gsm (`TEXT.task`).
 - **Lee vergeet.** Een herstelde herinnering blijft 30 s juist (`fixedShowMs`), daarna komt de fout terug voor wie erna komt.
@@ -64,7 +68,7 @@ Dubbelklik op **`Start Lee.command`** (macOS). Dat script (`start-lee.sh`):
 1. houdt de laptop wakker zolang Lee draait,
 2. start de server lokaal als `LEE_URL` naar deze laptop wijst (op Render draait die al online),
 3. wacht tot de server antwoordt,
-4. start de fx-brug (met `tools/fx-config.json` als die er is) en de camera-tracker **zonder venster** (met de bewaarde `calib.json`),
+4. start de fx-brug (met `tools/fx-config.json` als die er is) en de camera-tracker **met cameravenster** (zet het op het laptopscherm, de projectie staat op de beamer; `TRACKER_WINDOW=0` in `start-lee.local` = zonder venster),
 5. opent de projectie in Chrome in **kiosk-modus**: volledig scherm, geen balken, geen cursor, geluid meteen aan.
 
 **Cmd+Q** sluit Chrome en stopt alles. Logs staan in `logs/`.
@@ -107,6 +111,7 @@ Instellingen via omgevingsvariabelen: `PORT=3000` en `MAX_PLAYERS=6`.
 | `server.js` | Node-server: serveert de pagina's, stuurt berichten door tussen gsm's, projectie, tracker en fx-brug, maakt de QR-code |
 | `public/lee-game.js` | **De spellogica**: verhaal, kamers en hun fouten, climax, teksten, timers. Zonder tekenen of netwerk, dus volledig testbaar. Gedeeld door projectie en tests |
 | `public/display.html` | Projectie: vijf scherven, kaarslicht en duisternis, de fouten met hun koude licht, de vonk, de climax, geluid (Web Audio, geen bestanden), debug-HUD, minikaart, QR-code |
+| `public/admin.html` | Admin panel (`/admin`): status, waarden live aanpassen, testknoppen en ingrijpen, op gsm en laptop (zie [Admin panel](#admin-panel)) |
 | `public/index.html` | Gsm: opening, automatisch kalibreren op de QR-code (geen richtstap), de vlam (koude gloed, jouw kleur, black-out), vasthouden en tikken, Lee's zinnen, eindscherm, touchpad-fallback, debugpaneel |
 | `public/lee-math.js` | Kamerinstellingen (`ROOM`, in meter) + straalwiskunde, gedeeld door projectie, tracker en tests |
 | `public/tracker.html`, `tracker-yolo/` | Trackers die de positie van elke bezoeker in de kamer bepalen (zie [Tracking](#tracking-waar-staat-iedereen)) |
@@ -156,11 +161,25 @@ De HUD toont de stand van de echte voorwerpen, het glasraam, hoeveel bezoekers d
 - De projectie bewaart de voortgang van alle spelers elke 2 s (localStorage). Herlaadt de projectie, dan speelt iedereen gewoon verder. Een gsm die posities stuurt maar die het spel niet kent, begint automatisch in de gang.
 - Het glasraam en de herstelde muur worden bewaard tot je `G` drukt. Is het raam vol (21 stukjes), dan krijgt het oudste stukje de nieuwe kleur.
 
+## Admin panel
+
+Open **`/admin`** (bv. `https://lee.jouwdomein.be/admin`) op je gsm of op de laptop. Je hoeft niets aan de projectie te doen: alles gaat via de server.
+
+- **Status:** is Lee wakker, de climax, welke kamers juist zijn, welke echte voorwerpen aan staan, het glasraam en elke speler (kamer, stap, hulpniveau, twijfel, laatste bericht, positie). Bovenaan: spelers, fx-brug, tracker, hoelang de server draait, fps. Onderaan het logboek.
+- **Waarden:** schuifjes voor de lichtcirkel per kamer, de tijd tot Lee kiest, de hulp-timers, de climax, het volume, … Ze gelden meteen en blijven bewaard op de projectielaptop (localStorage `lee-admin-cfg`), ook na herladen. Een stip = aangepast; "standaard" zet één waarde terug, onderaan alles. De standaardwaarden blijven in `lee-game.js` (`CFG`) en in de `CFG` van `display.html`. Nieuwe waarde toevoegen: één regel in `ADMIN_FIELDS` bovenaan `display.html`.
+- **Testen:** echte voorwerpen aan/uit, alles aan, black-out, een kamer hersteld tonen zonder te spelen, de stem (intro, einde), en op de muur: debug-info, plekken omcirkelen, donker, QR-code.
+- **Mapping:** de beamer vult de muur niet exact (immersive room)? Sleep de vier hoeken van het beeld tot het op de muur zit waar het moet; het midden verplaatst alles. "Raster op de muur" toont een raster met de hoeken, zodat je ziet waar het beeld valt. Fijn bijstellen per hoek of alles samen met pijltjes (stap 1, 10 of 50 px), groter/kleiner, centreren. "Volledig scherm" zet de mapping terug. De mapping blijft bewaard op de projectielaptop (localStorage `lee-map`). Zet de projectie zelf eerst op volledig scherm (toets `F`, of `Start Lee.command`). **Daarna:** meet het gemapte beeld op de muur (niet het hele beamerbeeld) en zet die maten in `ROOM` (`lee-math.js`) en `tracker-yolo/room.json`, en herijk de tracker.
+- **Ingrijpen:** geluid aanzetten, tracker herijken (de YOLO-tracker kalibreert opnieuw op de markers, zoals toets `S`), spel resetten, glasraam en muur leegmaken, projectie herladen, en per speler opnieuw laten beginnen of verwijderen (een spookspeler maakt zo een plaats vrij). Gevaarlijke knoppen vragen een tweede tik.
+
+**Toegang.** Zet bij Render de omgevingsvariabele **`ADMIN_PIN`** (Environment → Add, bv. 6 cijfers). Het panel vraagt die één keer en onthoudt ze op dat toestel. Na 5 foute pogingen is een adres 5 minuten geblokkeerd. Zonder `ADMIN_PIN` werkt het panel enkel op de laptop zelf (`http://localhost:3000/admin`), nooit via een publieke url.
+
+Op een gsm zie je één tabblad tegelijk (onderaan wisselen), op een laptop alles naast elkaar. De projectie stuurt enkel status (±3 keer per seconde) zolang er een admin panel openstaat.
+
 ## Aanpassen
 
 Alles wat het spel bepaalt, staat bovenaan `public/lee-game.js`:
 
-- **`CFG`**: alle tijden en afstanden. Bijvoorbeeld `fixS` (hoe lang vasthouden op een fout), `snuffSpeed` en `snuffTime` (hoe snel je mag bewegen voor je kaars dooft), `assist` (aim-assist), `hintRange` (vanaf waar je vlam het koude licht voelt), `fixedShowMs`, `climaxMs` (duur van elke fase van de climax), `restoreFull`, `helpMs`, `restAfterMs`.
+- **`CFG`**: alle tijden en afstanden. Bijvoorbeeld `fixS` (hoe lang vasthouden op een fout), `slitScale`/`beamScale` (gloed en bundel), `openNudgeMs`, `assist` (aim-assist), `hintRange` (vanaf waar je vlam het koude licht voelt), `fixedShowMs`, `climaxMs` (duur van elke fase van de climax), `restoreFull`, `helpMs`, `restAfterMs`.
 - **`ROOMS`**: waar alles in elke scherf staat, in scherfcoördinaten (`u`, `v` van 0 tot 1, `r` = straal als fractie van de scherfbreedte). `wrong` is de fout in elke kamer (en `poort.klas` het lokaal achter de poort). Leg die op het geschilderde voorwerp zodra je `<kamer>-fout.jpg` hebt. Controleer met `L` + `O` op de projectie.
 - **`TEXT`**: alle teksten op de gsm (`lee` = de twijfel per stap, `fixed` = wat Lee zegt na een fix, `task` = de uitleg als je vastzit, `climax`, `end`). De openingstekst staat in `public/index.html`.
 - **`FX_OF`**: welk echt voorwerp bij welke kamer hoort.
@@ -209,9 +228,9 @@ npm test        # server, straalwiskunde, spellogica (21 scenario's) en fx-brug 
 npm run e2e     # end-to-end in een echte Chrome (zie hieronder)
 ```
 
-**`test/game-test.js`** speelt het hele verhaal na met virtuele spelers: elke fout vinden en vasthouden (en dat tikken of ernaast schijnen niets doet), het koude licht dat sterker wordt naarmate je dichterbij komt, de echte voorwerpen per kamer, het glasraam, de poort met het lokaal, de volledige climax (alles aan, overbelasting, black-out, terug, einde), andere spelers die stilstaan tijdens de black-out, nooit twee climaxen tegelijk, Lee die vergeet als iemand binnenkomt, kaars doven en opnieuw aansteken, de hulp bij vastlopen, de herstelde muur die telt, voortgang bewaren en terugzetten.
+**`test/game-test.js`** speelt het hele verhaal na met virtuele spelers: elke fout vinden en vasthouden (en dat tikken of ernaast schijnen niets doet), het koude licht dat sterker wordt naarmate je dichterbij komt, de echte voorwerpen per kamer, het glasraam, de poort met het lokaal, de volledige climax (alles aan, overbelasting, black-out, terug, einde), andere spelers die stilstaan tijdens de black-out, nooit twee climaxen tegelijk, Lee die vergeet als iemand binnenkomt, de lantaarn (gloed toont geen koud licht, bundel wel, geen hitte), Lee die vraagt de lantaarn te openen, je kaars die nooit dooft, de hulp bij vastlopen, de herstelde muur die telt, voortgang bewaren en terugzetten.
 
-**`test/e2e.py`** start de server en opent in een headless Chrome de projectie en twee echte gsm-pagina's (op gsm-formaat, in touchpad-modus), plus een nep-gsm in straal-modus en een fx-brug. Het speelt het volledige verhaal en controleert 47 dingen, onder meer: alle kamers en Lee's zinnen op de gsm, de vlam die het koude licht voelt, elke fout vinden (ook met een nep-gsm in straal-modus), elk echt voorwerp bij de fx-brug, de climax tot en met de black-out (gsm zwart, alles uit) en de terugkeer, het eindscherm, het glasraam en de herstelde muur, een laatkomer voor wie Lee weer vergeet, kaars doven en opnieuw aansteken, de projectie en de gsm herladen, _Nog eens_, Lee die in slaap valt, en dat er geen JavaScript-fouten zijn. Screenshots komen in `test/screens/`.
+**`test/e2e.py`** start de server en opent in een headless Chrome de projectie en twee echte gsm-pagina's (op gsm-formaat, in touchpad-modus), plus een nep-gsm in straal-modus en een fx-brug. Het speelt het volledige verhaal en controleert 47 dingen, onder meer: alle kamers en Lee's zinnen op de gsm, de vlam die het koude licht voelt, elke fout vinden (ook met een nep-gsm in straal-modus), elk echt voorwerp bij de fx-brug, de climax tot en met de black-out (gsm zwart, alles uit) en de terugkeer, het eindscherm, het glasraam en de herstelde muur, een laatkomer voor wie Lee weer vergeet, snel zwaaien zonder dat je kaars dooft, de projectie en de gsm herladen, _Nog eens_, Lee die in slaap valt, en dat er geen JavaScript-fouten zijn. Screenshots komen in `test/screens/`.
 
 **`test/slow-line.py`** zet een proxy tussen gsm en server die maar 800 B/s doorlaat met 150 ms vertraging, laat de gsm 30 s bewegen en meet hoe ver de lamp achterloopt. Moet onder 1 s blijven (vroeger liep dat op tot 6 s en meer). Draaien met `python3 test/slow-line.py`.
 
@@ -231,8 +250,8 @@ Laat testers spelen zonder uitleg. Noteer per tester: toestel, tijd per kamer (H
 2. **De regel**: zien ze in de gang meteen dat het koude, witte ding niet klopt? Hoe lang duurt het tot ze vasthouden?
 3. **Vasthouden**: snappen ze dat ze hun vinger moeten laten liggen? Zien ze dat Lee twijfelt (het beeld flikkert)?
 4. **De vonk**: kijken ze om naar het echte voorwerp dat aangaat? Leggen ze het verband met wat ze op de muur deden?
-5. **Zoeken**: hoe lang zoeken ze per kamer (doel: gang ±20 s, de rest 30–45 s)? Gebruiken ze het gezoem? Is de lichtcirkel te groot of te klein? Hoeveel foute gokken doen ze, en snappen ze waarom hun kaars dan dooft? Vinden ze de sleutel, en snappen ze dat die op hun gsm zit?
-6. **Kaars doven**: doven ze per ongeluk? Vinden ze de godslamp om opnieuw aan te steken?
+5. **Zoeken**: hoe lang zoeken ze per kamer (doel: gang ±20 s, de rest 30–45 s)? Gebruiken ze het gezoem? Is de lichtcirkel te groot of te klein? Openen ze het luikje zonder uitleg, en na hoeveel seconden? Scannen ze breed met dicht luikje en bekijken ze met open luikje, of zoeken ze met de bundel? Hoeveel foute gokken doen ze? Vinden ze de sleutel, en snappen ze dat die op hun gsm zit?
+6. **Kijken ze naar hun gsm** tijdens het spelen, of enkel naar de muur?
 7. **Poort**: verrast het lokaal achter de poort? Snappen ze dat dat ook "fout" is?
 8. **Climax**: wat zeggen ze bij de black-out? Kijken ze naar hun gsm als enige licht? Begrijpen ze "beter, nog niet juist"?
 9. **Samen**: twee of drie mensen tegelijk. Hoe vinden anderen het dat de black-out ook hun spel even stilzet?

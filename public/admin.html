@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0907">
+<meta name="robots" content="noindex">
+<title>Lee · beheer</title>
+<style>
+  :root { --bg:#0b0907; --panel:#15110d; --fg:#f3e9dc; --muted:#a39282; --accent:#ffb347; --line:#2a231d; --good:#9fd88a; --bad:#ff8f7f; --cold:#cfe6ff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  button, input { font:inherit; }
+  h1 { font:600 18px/1.2 Georgia,"Times New Roman",serif; margin:0; letter-spacing:.01em; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:18px 0 8px; font-weight:600; }
+  h2:first-child { margin-top:0; }
+  .hidden { display:none !important; }
+  .muted { color:var(--muted); }
+  .small { font-size:13px; }
+
+  /* aanmelden */
+  #login { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:24px; text-align:center; }
+  #login input { width:200px; text-align:center; font-size:24px; letter-spacing:.3em; padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--fg); }
+  #login .msg { min-height:1.4em; color:var(--bad); max-width:34ch; }
+
+  /* bovenbalk */
+  header { position:sticky; top:0; z-index:5; background:rgba(11,9,7,.94); backdrop-filter:blur(6px); border-bottom:1px solid var(--line);
+    padding:10px 16px calc(10px); padding-top:max(10px, env(safe-area-inset-top)); display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--bad); display:inline-block; flex:none; }
+  .dot.ok { background:var(--good); }
+  .dot.warn { background:var(--accent); }
+  #summary { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+  #summary b { color:var(--fg); font-weight:600; }
+
+  /* panelen */
+  main { padding:14px 14px 96px; display:grid; gap:14px; max-width:1500px; margin:0 auto; }
+  section.panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; min-width:0; }
+  @media (min-width:1000px) {
+    main { grid-template-columns:repeat(2, minmax(0,1fr)); padding-bottom:24px; }
+    nav { display:none !important; }
+    section.panel { display:block !important; }
+  }
+  @media (min-width:1400px) { main { grid-template-columns:1.2fr 1fr 1fr; } #p-status { grid-row:span 2; } }
+  @media (max-width:999px) { section.panel:not(.on) { display:none; } }
+
+  /* onderbalk (gsm) */
+  nav { position:fixed; left:0; right:0; bottom:0; z-index:5; display:grid; grid-template-columns:repeat(5,1fr); background:rgba(21,17,13,.97);
+    border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+  nav button { background:none; border:0; color:var(--muted); padding:12px 4px 14px; font-size:13px; font-weight:600; }
+  nav button.on { color:var(--accent); }
+
+  /* knoppen */
+  .btns { display:flex; flex-wrap:wrap; gap:8px; }
+  .btn { background:#241d17; color:var(--fg); border:1px solid #3a2f25; border-radius:10px; padding:10px 14px; font-weight:600; min-height:44px; cursor:pointer; }
+  .btn:active { transform:translateY(1px); }
+  .btn.on { background:var(--accent); color:#1b120a; border-color:var(--accent); }
+  .btn.cold.on { background:var(--cold); border-color:var(--cold); }
+  .btn.danger { border-color:#5a2c25; color:#ffb4a8; }
+  .btn.confirm { background:var(--bad); color:#1b120a; border-color:var(--bad); }
+  .btn.tiny { min-height:34px; padding:6px 10px; font-size:13px; }
+  .btn:disabled { opacity:.4; }
+
+  /* status */
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid var(--line); border-radius:999px; padding:4px 10px; font-size:13px; color:var(--muted); }
+  .chip b { color:var(--fg); font-weight:600; }
+  .chip.hot { border-color:var(--accent); color:var(--accent); }
+  .chip.cold { border-color:var(--cold); color:var(--cold); }
+  .rooms { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .room { border:1px solid var(--line); border-radius:10px; padding:8px 6px; text-align:center; font-size:12px; color:var(--muted); }
+  .room.fixed { border-color:var(--accent); color:var(--fg); background:rgba(255,179,71,.08); }
+  .room i { display:block; height:4px; border-radius:2px; background:#2a231d; margin-top:6px; overflow:hidden; }
+  .room i s { display:block; height:100%; background:var(--accent); }
+  .player { border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; display:grid; grid-template-columns:auto 1fr auto; gap:4px 10px; align-items:center; }
+  .player .sw { width:14px; height:14px; border-radius:50%; }
+  .player .name { font-weight:600; }
+  .player .meta { grid-column:2 / 4; font-size:13px; color:var(--muted); }
+  .player .bar { grid-column:1 / 4; height:4px; background:#2a231d; border-radius:2px; overflow:hidden; }
+  .player .bar s { display:block; height:100%; background:var(--cold); transition:width .2s; }
+  .player.out { opacity:.55; }
+  .log { font:12px/1.5 ui-monospace,Menlo,monospace; color:var(--muted); max-height:240px; overflow:auto; white-space:pre-wrap; margin:0; }
+
+  /* waarden */
+  .field { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:8px 0; border-bottom:1px solid #1f1914; }
+  .field label { font-size:14px; }
+  .field .val { font-variant-numeric:tabular-nums; font-weight:600; text-align:right; }
+  .field.changed label::after { content:" ·"; color:var(--accent); font-weight:700; }
+  .field input[type=range] { grid-column:1 / 3; width:100%; accent-color:var(--accent); height:28px; }
+  .field .def { grid-column:1 / 3; display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+  .field .def button { background:none; border:0; color:var(--accent); padding:0; font-size:12px; cursor:pointer; }
+  details.group { border-top:1px solid var(--line); }
+  details.group summary { cursor:pointer; padding:10px 0; font-weight:600; list-style:none; display:flex; justify-content:space-between; }
+  details.group summary::-webkit-details-marker { display:none; }
+  details.group summary::after { content:"+"; color:var(--muted); }
+  details.group[open] summary::after { content:"–"; }
+  .note { font-size:13px; color:var(--muted); margin:6px 0 0; }
+  .empty { color:var(--muted); font-size:14px; padding:6px 0; }
+
+  /* mapping */
+  #mapBox { position:relative; width:100%; background:#000; border:1px solid var(--line); border-radius:6px; touch-action:none; user-select:none; margin:4px 0 10px; }
+  #mapBox svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+  .handle { position:absolute; width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%; border:2px solid var(--accent);
+    background:rgba(255,179,71,.25); touch-action:none; cursor:grab; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:var(--accent); }
+  .handle.sel { background:var(--accent); color:#1b120a; }
+  .handle.mid { border-style:dashed; width:44px; height:44px; margin:-22px 0 0 -22px; }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; }
+  .seg .btn { min-height:38px; padding:6px 12px; }
+  .pad { display:grid; grid-template-columns:repeat(3, 52px); gap:6px; justify-content:start; }
+  .pad .btn { padding:0; min-height:46px; font-size:18px; }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h1>Lee · beheer</h1>
+  <p class="muted small">Pincode van het admin panel</p>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Pincode">
+  <button class="btn on" id="go">Binnen</button>
+  <div class="msg" id="loginMsg"></div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>Lee · beheer</h1>
+    <span class="dot" id="connDot" title="verbinding"></span>
+    <div id="summary"></div>
+  </header>
+
+  <main>
+    <section class="panel on" id="p-status">
+      <h2>Lee</h2>
+      <div class="chips" id="world"></div>
+      <h2>Kamers</h2>
+      <div class="rooms" id="rooms"></div>
+      <h2>Echte voorwerpen</h2>
+      <div class="chips" id="fxState"></div>
+      <h2>Spelers</h2>
+      <div id="players"></div>
+      <h2>Logboek</h2>
+      <pre class="log" id="log"></pre>
+    </section>
+
+    <section class="panel" id="p-waarden">
+      <h2>Waarden <span class="muted small" id="changedCount"></span></h2>
+      <p class="note">Wijzigingen gelden meteen en blijven bewaard op de projectielaptop. Een stip = aangepast.</p>
+      <div id="fields"></div>
+      <div class="btns" style="margin-top:14px"><button class="btn danger" data-confirm="resetcfg">Alles terug standaard</button></div>
+    </section>
+
+    <section class="panel" id="p-testen">
+      <h2>Echte voorwerpen</h2>
+      <div class="btns" id="fxBtns"></div>
+      <div class="btns" style="margin-top:8px">
+        <button class="btn" data-cmd='{"cmd":"allfx","on":true}'>Alles aan</button>
+        <button class="btn" data-cmd='{"cmd":"blackout"}'>Black-out</button>
+      </div>
+      <h2>Kamer hersteld tonen</h2>
+      <div class="btns" id="roomBtns"></div>
+      <p class="note">De herinnering klopt even en het echte voorwerp gaat aan, zonder te spelen.</p>
+      <h2>Stem van Lee in de zaal</h2>
+      <div class="btns">
+        <button class="btn" data-cmd='{"cmd":"voice","name":"intro"}'>Intro</button>
+        <button class="btn" data-cmd='{"cmd":"voice","name":"einde"}'>Einde</button>
+        <button class="btn" data-cmd='{"cmd":"stopvoice"}'>Stop</button>
+      </div>
+      <p class="note" id="voiceNote"></p>
+      <h2>Op de muur</h2>
+      <div class="btns" id="viewBtns"></div>
+    </section>
+
+    <section class="panel" id="p-mapping">
+      <h2>Mapping van de projectie</h2>
+      <p class="note">Sleep de hoeken tot het beeld op de muur zit waar het moet. Het zwarte vlak is het volledige beamerbeeld; het midden verplaatst alles.</p>
+      <div id="mapBox"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon id="mapPoly" points="" fill="rgba(255,179,71,.12)" stroke="#ffb347" stroke-width="0.6" vector-effect="non-scaling-stroke"/></svg></div>
+      <div class="btns">
+        <button class="btn" id="gridBtn">Raster op de muur</button>
+        <button class="btn danger" data-confirm="mapreset">Volledig scherm</button>
+      </div>
+      <h2>Fijn bijstellen</h2>
+      <div class="seg" id="mapSel"></div>
+      <div style="display:flex;gap:16px;align-items:center;margin-top:10px;flex-wrap:wrap">
+        <div class="pad">
+          <span></span><button class="btn" data-nudge="0,-1">↑</button><span></span>
+          <button class="btn" data-nudge="-1,0">←</button><button class="btn" data-nudge="0,0" disabled>·</button><button class="btn" data-nudge="1,0">→</button>
+          <span></span><button class="btn" data-nudge="0,1">↓</button><span></span>
+        </div>
+        <div class="seg" style="flex-direction:column">
+          <button class="btn" id="stepBtn">Stap: 1 px</button>
+          <button class="btn" id="bigger">Groter</button>
+          <button class="btn" id="smaller">Kleiner</button>
+          <button class="btn" id="center">Centreren</button>
+        </div>
+      </div>
+      <p class="note" id="mapInfo"></p>
+      <p class="note">Volledig scherm zet je op de projectielaptop zelf (toets F, of start met Start Lee.command: dan staat het al volledig). Meet daarna het gemapte beeld op de muur en zet die maten in <code>ROOM</code> (lee-math.js) en tracker-yolo/room.json, en herijk de tracker.</p>
+    </section>
+
+    <section class="panel" id="p-ingrijpen">
+      <h2>Expo</h2>
+      <div class="btns">
+        <button class="btn" data-cmd='{"cmd":"sound"}'>Geluid aanzetten</button>
+        <button class="btn" data-cmd='{"cmd":"recalib"}'>Tracker herijken</button>
+      </div>
+      <p class="note">Herijken: de projectie toont even markers, de camera kalibreert zichzelf opnieuw.</p>
+      <h2>Opnieuw beginnen</h2>
+      <div class="btns">
+        <button class="btn danger" data-confirm="reset">Spel resetten</button>
+        <button class="btn danger" data-confirm="wipe">Glasraam en muur leegmaken</button>
+        <button class="btn danger" data-confirm="reload">Projectie herladen</button>
+      </div>
+      <p class="note">Spel resetten: iedereen begint opnieuw in de gang. Glasraam en muur leegmaken: wist wat alle bezoekers samen herstelden.</p>
+      <h2>Spelers</h2>
+      <div id="kickList"></div>
+    </section>
+  </main>
+
+  <nav>
+    <button data-tab="p-status" class="on">Status</button>
+    <button data-tab="p-waarden">Waarden</button>
+    <button data-tab="p-testen">Testen</button>
+    <button data-tab="p-mapping">Mapping</button>
+    <button data-tab="p-ingrijpen">Ingrijpen</button>
+  </nav>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+// klein hulpje om DOM te bouwen zonder innerHTML (tekst van de projectie of tracker komt zo nooit als html binnen)
+function h(tag, attrs, ...kids){
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})){
+    if (k === "class") el.className = v;
+    else if (k === "style") el.style.cssText = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v != null && v !== false) el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+const ROOMS = ["gang", "toren", "slaapzaal", "kapel", "poort"];
+const ROOM_NAMES = { gang:"Gang", toren:"Toren", slaapzaal:"Slaapzaal", kapel:"Kapel", poort:"Poort" };
+const FX = [["tl","Tl"], ["bel","Bel"], ["nachtlamp","Nachtlamp"], ["spot","Spot"], ["lamp","Lamp"]];
+const PHASES = { fout:"zoekt de fout", sleutel:"zoekt de sleutel", slot:"opent het slot", klas:"het lokaal" };
+const CLIMAX = { vol:"alles aan", overbelast:"overbelasting", zwart:"zwart", terug:"terug in kaarslicht" };
+
+// ---------- verbinding ----------
+let ws = null, retry = 0, authed = false, pin = "";
+try { pin = localStorage.getItem("lee-admin-pin") || ""; } catch {}
+let status = null, statusT = 0, srv = null;
+function send(m){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function cmd(m){ send(Object.assign({ t:"admin" }, m)); }
+function connect(){
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host);
+  ws.onopen = () => { retry = 0; send({ t:"hello", role:"admin", pin }); };
+  ws.onclose = () => { authed = false; renderConn(); if (!stopped) setTimeout(connect, Math.min(4000, 300 * 2 ** retry++)); };
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === "adminok"){ authed = true; srv = m.srv; try { localStorage.setItem("lee-admin-pin", pin); } catch {} showApp(); }
+    if (m.t === "denied") denied(m);
+    if (m.t === "status"){ status = m; srv = m.srv; statusT = performance.now(); render(); }
+  };
+}
+let stopped = false;
+function denied(m){
+  stopped = true; try { ws.close(); } catch {}
+  $("login").classList.remove("hidden"); $("app").classList.add("hidden");
+  $("loginMsg").textContent =
+    m.why === "geblokkeerd" ? "Te veel foute pogingen. Wacht 5 minuten." :
+    m.why === "geen-pin" ? "Op deze server staat geen ADMIN_PIN. Zonder pincode werkt het panel enkel op de laptop zelf (localhost)." :
+    pin ? "Foute pincode." : "";
+  if (m.why === "fout" || m.why === "geen-pin") { try { localStorage.removeItem("lee-admin-pin"); } catch {} }
+  $("pin").focus();
+}
+function login(){ pin = $("pin").value.trim(); stopped = false; $("loginMsg").textContent = ""; connect(); }
+$("go").onclick = login;
+$("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+function showApp(){ $("login").classList.add("hidden"); $("app").classList.remove("hidden"); render(); }
+setInterval(() => { renderConn(); }, 1000);
+
+// ---------- tabs (gsm) ----------
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => {
+  for (const x of document.querySelectorAll("nav button")) x.classList.toggle("on", x === b);
+  for (const p of document.querySelectorAll("section.panel")) p.classList.toggle("on", p.id === b.dataset.tab);
+  scrollTo(0, 0);
+};
+
+// ---------- knoppen ----------
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cmd]"); if (b) cmd(JSON.parse(b.dataset.cmd));
+});
+// gevaarlijke knoppen: twee keer tikken (geen pop-up, werkt ook goed op de gsm)
+function confirmBtn(b, run){
+  b.addEventListener("click", () => {
+    if (b.classList.contains("confirm")){ clearTimeout(b._t); b.classList.remove("confirm"); b.textContent = b._label; run(); return; }
+    b._label = b._label || b.textContent;
+    b.classList.add("confirm"); b.textContent = "Zeker? Tik nog eens";
+    b._t = setTimeout(() => { b.classList.remove("confirm"); b.textContent = b._label; }, 3000);
+  });
+}
+for (const b of document.querySelectorAll("[data-confirm]")) confirmBtn(b, () => cmd({ cmd: b.dataset.confirm }));
+for (const [n, label] of FX){
+  const b = h("button", { class:"btn cold", "data-fx":n }, label);
+  b.onclick = () => cmd({ cmd:"fx", name:n, on: n === "bel" ? true : !(status && status.fx[n]) });
+  $("fxBtns").append(b);
+}
+for (const r of ROOMS) $("roomBtns").append(h("button", { class:"btn", onclick: () => cmd({ cmd:"fixroom", room:r }) }, ROOM_NAMES[r]));
+const VIEW = [["debug","Debug-info"], ["objects","Plekken omcirkelen"], ["dark","Donker"], ["qr","QR-code"]];
+for (const [k, label] of VIEW){
+  const b = h("button", { class:"btn", "data-view":k }, label);
+  b.onclick = () => cmd({ cmd:k, on: !(status && status.view[k]) });
+  $("viewBtns").append(b);
+}
+
+// ---------- tekenen ----------
+function ago(ms){ return ms == null ? "–" : ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s"; }
+function upt(s){ const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}u${String(m).padStart(2,"0")}` : `${m} min`; }
+function renderConn(){
+  const fresh = status && performance.now() - statusT < 2500;
+  const dot = $("connDot");
+  dot.className = "dot " + (!authed ? "" : fresh ? "ok" : "warn");
+  dot.title = !authed ? "geen verbinding met de server" : fresh ? "verbonden met de projectie" : "server ok, geen projectie";
+  const s = $("summary"); s.replaceChildren();
+  if (!authed){ s.append(h("span", {}, "Verbinden…")); return; }
+  if (!fresh){ s.append(h("span", {}, srv && srv.displays === 0 ? "Geen projectie verbonden" : "Wachten op de projectie…")); }
+  if (srv){
+    s.append(h("span", {}, h("b", {}, `${srv.players}/${srv.max}`), " spelers"));
+    s.append(h("span", {}, "fx-brug ", h("b", {}, srv.fx ? "ok" : "weg")));
+    s.append(h("span", {}, "tracker ", h("b", {}, srv.trackers ? "ok" : "weg")));
+    s.append(h("span", {}, "server ", h("b", {}, upt(srv.uptime))));
+  }
+  if (fresh) s.append(h("span", {}, h("b", {}, status.fps), " fps"));
+}
+function render(){
+  renderConn();
+  if (!status) return;
+  const S = status, W = S.world;
+  // Lee
+  const chips = [
+    h("span", { class:"chip" + (W.resting ? "" : " hot") }, "Lee ", h("b", {}, W.resting ? "slaapt" : "is wakker")),
+    W.climax ? h("span", { class:"chip hot" }, "Climax ", h("b", {}, CLIMAX[W.climax] || W.climax)) : null,
+    h("span", { class:"chip" }, "Glasraam ", h("b", {}, `${W.panes}/${W.panesMax}`)),
+    h("span", { class:"chip" }, "Hersteld door ", h("b", {}, `${W.restored}`), ` / ${W.restoreFull}`),
+    h("span", { class:"chip" + (S.sound === "running" ? "" : " cold") }, "Geluid ", h("b", {}, S.sound === "running" ? "aan" : "UIT")),
+    S.voice ? h("span", { class:"chip hot" }, "Stem ", h("b", {}, S.voice)) : null,
+    h("span", { class:"chip" }, "Camera ziet ", h("b", {}, S.people), " personen"),
+    S.tracker ? h("span", { class:"chip" }, "Tracker: ", h("b", {}, S.tracker)) : null,
+  ];
+  $("world").replaceChildren(...chips.filter(Boolean));
+  // kamers
+  $("rooms").replaceChildren(...ROOMS.map((r) => {
+    const R = W.rooms[r] || {};
+    return h("div", { class:"room" + (R.fixed ? " fixed" : "") }, ROOM_NAMES[r], h("br"), R.fixed ? "juist" : "fout",
+      h("i", {}, h("s", { style:`width:${Math.round((R.memory || 0) * 100)}%` })));
+  }));
+  // voorwerpen
+  $("fxState").replaceChildren(...FX.map(([n, l]) => h("span", { class:"chip" + (S.fx[n] ? " cold" : "") }, l, " ", h("b", {}, S.fx[n] ? "AAN" : "uit"))));
+  for (const b of document.querySelectorAll("[data-fx]")) b.classList.toggle("on", !!S.fx[b.dataset.fx]);
+  for (const b of document.querySelectorAll("[data-view]")) b.classList.toggle("on", !!S.view[b.dataset.view]);
+  // spelers
+  const pl = S.players;
+  $("players").replaceChildren(...(pl.length ? pl.map(playerCard) : [h("div", { class:"empty" }, "Niemand speelt.")]));
+  renderKick(pl);
+  $("log").textContent = (S.log || []).join("\n");
+  $("voiceNote").textContent = ["intro", "einde"].filter((n) => !(S.voices || []).includes(n)).map((n) => `Geen opname '${n}' in public/audio.`).join(" ");
+  renderFields(S);
+  $("gridBtn").classList.toggle("on", !!S.view.grid);
+  if (mapLocal && performance.now() - mapLocalT > 1500 && !drag) mapLocal = null; // daarna volgt het panel weer de projectie
+  drawMap();
+}
+// lijst om in te grijpen: enkel opnieuw bouwen als er spelers bij komen of weggaan,
+// anders zou een knop die op "Zeker?" staat bij de volgende status weer gewoon worden
+let kickSig = null; const kickRows = {};
+function renderKick(pl){
+  const sig = pl.map((p) => p.id).join(",");
+  if (sig !== kickSig){
+    kickSig = sig;
+    for (const k of Object.keys(kickRows)) delete kickRows[k];
+    $("kickList").replaceChildren(...(pl.length ? pl.map((p) => {
+      const restart = h("button", { class:"btn tiny" }, "Opnieuw");
+      const kick = h("button", { class:"btn tiny danger" }, "Verwijderen");
+      confirmBtn(restart, () => cmd({ cmd:"restart", id:p.id }));
+      confirmBtn(kick, () => cmd({ cmd:"kick", id:p.id }));
+      const meta = h("span", { class:"meta" });
+      kickRows[p.id] = meta;
+      return h("div", { class:"player" }, h("span", { class:"sw", style:`background:${p.color}` }), h("span", { class:"name" }, p.id),
+        h("span", { class:"btns" }, restart, kick), meta);
+    }) : [h("div", { class:"empty" }, "Geen spelers verbonden.")]));
+  }
+  for (const p of pl) if (kickRows[p.id])
+    kickRows[p.id].textContent = `${p.started ? (p.done ? "klaar" : ROOM_NAMES[p.room] || p.room) : "nog niet begonnen"} · laatste bericht ${ago(p.age)}`;
+}
+function playerCard(p){
+  const where = !p.started ? "nog niet begonnen" : p.done ? "klaar" : `${ROOM_NAMES[p.room] || p.room} · ${PHASES[p.phase] || p.phase}`;
+  const flags = [
+    !p.lit ? "kaars UIT" : null, p.hold ? "houdt vast" : null, p.key ? "heeft de sleutel" : null,
+    p.help ? `hulp ${p.help}` : null, p.misses ? `${p.misses} foute gok${p.misses > 1 ? "ken" : ""}` : null,
+    p.mode === "ray" && !p.calibrated ? "NIET gekalibreerd" : null,
+  ].filter(Boolean);
+  const stale = p.age == null || p.age > 2500;
+  return h("div", { class:"player" + (stale ? " out" : "") },
+    h("span", { class:"sw", style:`background:${p.color}` }), h("span", { class:"name" }, p.id + " · " + where),
+    h("span", { class:"small muted" }, `${p.hz} Hz`),
+    h("span", { class:"meta" }, [`laatste bericht ${ago(p.age)}`, `positie ${p.pos.st}`, ...flags].join(" · ")),
+    h("span", { class:"bar" }, h("s", { style:`width:${Math.round(p.progress * 100)}%` })));
+}
+
+// ---------- waarden ----------
+let fieldsBuilt = "", editing = null, editT = 0;
+const fieldEls = {};
+function fmt(f, v){ const x = v / (f.scale || 1); const d = (f.step / (f.scale || 1)) < 1 ? Math.min(3, String(f.step / (f.scale || 1)).split(".")[1]?.length || 1) : 0; return x.toFixed(d) + (f.unit ? " " + f.unit : ""); }
+function renderFields(S){
+  const sig = S.fields.map((f) => f.key).join(",");
+  if (sig !== fieldsBuilt){
+    fieldsBuilt = sig;
+    const groups = {};
+    for (const f of S.fields) (groups[f.g] = groups[f.g] || []).push(f);
+    const box = $("fields"); box.replaceChildren();
+    let first = true;
+    for (const [g, list] of Object.entries(groups)){
+      const det = h("details", { class:"group", open: first || null }, h("summary", {}, g)); first = false;
+      for (const f of list){
+        const range = h("input", { type:"range", min:f.min, max:f.max, step:f.step, "aria-label":f.label });
+        const val = h("span", { class:"val" });
+        const def = h("span", {}, "");
+        const back = h("button", { onclick: () => cmd({ cmd:"resetcfg", key:f.key }) }, "standaard");
+        const row = h("div", { class:"field" }, h("label", {}, f.label), val, range, h("div", { class:"def" }, def, back));
+        let sendT = 0, pending = null;
+        range.addEventListener("input", () => {
+          editing = f.key; editT = performance.now();
+          val.textContent = fmt(f, +range.value);
+          pending = +range.value;
+          if (performance.now() - sendT > 120){ sendT = performance.now(); cmd({ cmd:"set", key:f.key, value:pending }); pending = null; }
+        });
+        range.addEventListener("change", () => { cmd({ cmd:"set", key:f.key, value:+range.value }); editT = performance.now(); });
+        fieldEls[f.key] = { f, row, range, val, def, back };
+        det.append(row);
+      }
+      box.append(det);
+    }
+  }
+  const changed = new Set(S.changed || []);
+  $("changedCount").textContent = changed.size ? `(${changed.size} aangepast)` : "";
+  for (const [k, e] of Object.entries(fieldEls)){
+    const v = S.values[k];
+    const busy = editing === k && performance.now() - editT < 1200;
+    if (!busy && v != null){ e.range.value = v; e.val.textContent = fmt(e.f, v); }
+    e.row.classList.toggle("changed", changed.has(k));
+    e.def.textContent = S.defaults[k] != null ? "standaard " + fmt(e.f, S.defaults[k]) : "";
+    e.back.classList.toggle("hidden", !changed.has(k));
+  }
+}
+
+// ---------- mapping ----------
+// hoeken als fracties van het beamerbeeld: linksboven, rechtsboven, rechtsonder, linksonder
+const CORNERS = [["LB","linksboven"], ["RB","rechtsboven"], ["RO","rechtsonder"], ["LO","linksonder"]];
+let mapLocal = null, mapLocalT = 0, mapSel = -1, mapStep = 1; // -1 = alles
+const mapHandles = [];
+const box = $("mapBox");
+CORNERS.forEach(([short], i) => { const el = h("div", { class:"handle", "data-i":i }, short); box.append(el); mapHandles.push(el); });
+const midHandle = h("div", { class:"handle mid", "data-i":4 }, "✥"); box.append(midHandle);
+function curMap(){ return mapLocal || (status && status.map) || [[0,0],[1,0],[1,1],[0,1]]; }
+function screenSize(){ return (status && status.screen) || { w:1920, h:1080 }; }
+let mapSendT = 0, mapTimer = null;
+function pushMap(c, now){
+  mapLocal = c; mapLocalT = performance.now(); drawMap();
+  clearTimeout(mapTimer);
+  const go = () => { mapSendT = performance.now(); cmd({ cmd:"map", c: mapLocal }); };
+  if (now || performance.now() - mapSendT > 50) go(); else mapTimer = setTimeout(go, 50);
+}
+function drawMap(){
+  const s = screenSize(); box.style.aspectRatio = `${s.w} / ${s.h}`;
+  const c = curMap();
+  $("mapPoly").setAttribute("points", c.map(([x, y]) => `${x * 100},${y * 100}`).join(" "));
+  c.forEach(([x, y], i) => { const el = mapHandles[i]; el.style.left = x * 100 + "%"; el.style.top = y * 100 + "%"; el.classList.toggle("sel", mapSel === i); });
+  const cx = c.reduce((a, p) => a + p[0], 0) / 4, cy = c.reduce((a, p) => a + p[1], 0) / 4;
+  midHandle.style.left = cx * 100 + "%"; midHandle.style.top = cy * 100 + "%"; midHandle.classList.toggle("sel", mapSel === -1);
+  $("mapInfo").textContent = `Beamer ${s.w}×${s.h}${s.full ? " (volledig scherm)" : " (NIET volledig scherm)"} · ` +
+    c.map(([x, y], i) => `${CORNERS[i][0]} ${Math.round(x * s.w)},${Math.round(y * s.h)}`).join(" · ");
+  for (const b of $("mapSel").children) b.classList.toggle("on", +b.dataset.i === mapSel);
+}
+// slepen: een hoek, of het midden (alles samen)
+let drag = null;
+box.addEventListener("pointerdown", (e) => {
+  const hd = e.target.closest(".handle"); if (!hd) return;
+  const i = +hd.dataset.i, r = box.getBoundingClientRect();
+  drag = { i, x0: e.clientX, y0: e.clientY, w: r.width, hh: r.height, start: curMap().map((p) => p.slice()) };
+  mapSel = i === 4 ? -1 : i; hd.setPointerCapture(e.pointerId); e.preventDefault(); drawMap();
+});
+box.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dx = (e.clientX - drag.x0) / drag.w, dy = (e.clientY - drag.y0) / drag.hh;
+  const lim = (v) => Math.max(-0.3, Math.min(1.3, v));
+  const c = drag.start.map(([x, y], j) => (drag.i === 4 || drag.i === j) ? [lim(x + dx), lim(y + dy)] : [x, y]);
+  pushMap(c);
+});
+const endDrag = () => { if (drag){ drag = null; pushMap(curMap(), true); } };
+box.addEventListener("pointerup", endDrag); box.addEventListener("pointercancel", endDrag);
+// fijn bijstellen met pijltjes
+[["-1","Alles"], ...CORNERS.map(([s, l], i) => [String(i), l])].forEach(([i, l]) => {
+  const b = h("button", { class:"btn", "data-i":i }, l); b.onclick = () => { mapSel = +i; drawMap(); }; $("mapSel").append(b);
+});
+for (const b of document.querySelectorAll("[data-nudge]")) b.onclick = () => {
+  const [nx, ny] = b.dataset.nudge.split(",").map(Number), s = screenSize();
+  const dx = nx * mapStep / s.w, dy = ny * mapStep / s.h;
+  pushMap(curMap().map(([x, y], j) => (mapSel === -1 || mapSel === j) ? [x + dx, y + dy] : [x, y]), true);
+};
+$("stepBtn").onclick = () => { mapStep = mapStep === 1 ? 10 : mapStep === 10 ? 50 : 1; $("stepBtn").textContent = `Stap: ${mapStep} px`; };
+function scaleMap(f){
+  const c = curMap(), cx = c.reduce((a, p) => a + p[0], 0) / 4, cy = c.reduce((a, p) => a + p[1], 0) / 4;
+  pushMap(c.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f]), true);
+}
+$("bigger").onclick = () => scaleMap(1.01);
+$("smaller").onclick = () => scaleMap(0.99);
+$("center").onclick = () => {
+  const c = curMap(), cx = c.reduce((a, p) => a + p[0], 0) / 4, cy = c.reduce((a, p) => a + p[1], 0) / 4;
+  pushMap(c.map(([x, y]) => [x + 0.5 - cx, y + 0.5 - cy]), true);
+};
+$("gridBtn").onclick = () => cmd({ cmd:"grid", on: !(status && status.view.grid) });
+new ResizeObserver(drawMap).observe(box);
+
+// lokaal (laptop, zonder ADMIN_PIN) meteen proberen; anders met de bewaarde pincode
+connect();
+</script>
+</body>
+</html>
